@@ -1,7 +1,7 @@
 {
   "name": "@strutvane/oauth-server",
   "version": "0.0.0",
-  "description": "An OAuth 2.1 and OpenID Connect authorization server for Strutvane apps (the Laravel Passport equivalent): authorization code with mandatory PKCE, client credentials, rotating refresh tokens with reuse detection, revocation, introspection, discovery, JWKS and ID tokens. Tokens hashed at rest, signing keys encrypted with the app key.",
+  "description": "An OAuth 2.1 authorization server for Strutvane apps (the Laravel Passport equivalent): client credentials, JWT access tokens, JWKS, discovery, revocation and introspection.",
   "keywords": [
     "strutvane",
     "oauth",
@@ -95,7 +95,7 @@
     "manifestVersion": 1,
     "id": "oauth-server",
     "displayName": "OAuth server",
-    "description": "Be an OAuth 2.1 / OpenID Connect provider for other apps (authorization code + PKCE, client credentials, refresh rotation, revocation, introspection, ID tokens)",
+    "description": "Be an OAuth 2.1 authorization server for other services: client credentials, signed access tokens, JWKS, discovery, revocation and introspection (authorization code and OpenID Connect come next)",
     "category": "auth",
     "tags": [
       "oauth",
@@ -115,27 +115,22 @@
       "env": [
         {
           "key": "OAUTH_SERVER_ENABLED",
-          "description": "Serve the OAuth 2.1 / OpenID Connect endpoints",
+          "description": "Serve the OAuth endpoints (token, revocation, introspection, JWKS, discovery)",
           "secret": false
         },
         {
-          "key": "OAUTH_SERVER_ISSUER",
-          "description": "The issuer URL (https, no query or fragment); empty uses APP_URL",
-          "secret": false
-        },
-        {
-          "key": "OAUTH_SERVER_LOGIN_URL",
-          "description": "Where /oauth/authorize sends a signed-out user (a path on this app)",
+          "key": "OAUTH_SERVER_AUDIENCE",
+          "description": "The access tokens' aud claim; empty uses the APP_URL origin",
           "secret": false
         },
         {
           "key": "OAUTH_SERVER_ACCESS_TOKEN_TTL",
-          "description": "Access token lifetime, in seconds",
+          "description": "Access token lifetime, in seconds (at most 3600)",
           "secret": false
         },
         {
-          "key": "OAUTH_SERVER_REFRESH_TOKEN_TTL",
-          "description": "Refresh token lifetime, in seconds",
+          "key": "OAUTH_SERVER_KEY_ROTATION_DAYS",
+          "description": "Rotate the signing key after this many days",
           "secret": false
         }
       ],
@@ -143,14 +138,6 @@
         "create_oauth_server_tables"
       ],
       "routes": [
-        {
-          "method": "GET",
-          "path": "/oauth/authorize"
-        },
-        {
-          "method": "POST",
-          "path": "/oauth/authorize"
-        },
         {
           "method": "POST",
           "path": "/oauth/token"
@@ -162,10 +149,6 @@
         {
           "method": "POST",
           "path": "/oauth/introspect"
-        },
-        {
-          "method": "GET",
-          "path": "/oauth/userinfo"
         },
         {
           "method": "GET",

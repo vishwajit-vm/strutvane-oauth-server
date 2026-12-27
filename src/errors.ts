@@ -3,12 +3,13 @@
  *
  * Two vocabularies meet here, and each answer carries both:
  *
- * - **The protocol's `error` codes** (RFC 6749 §4.1.2.1 and §5.2, RFC 6750 §3.1, OpenID Connect
- *   Core §3.1.2.6): `invalid_request`, `invalid_grant`… OAuth clients branch on these, so they are
- *   exactly the registered values.
+ * - **The protocol's `error` codes** (RFC 6749 §5.2, RFC 6750 §3.1, RFC 7009, RFC 7662):
+ *   `invalid_request`, `invalid_client`… OAuth clients branch on these, so they are exactly the
+ *   registered values. Protocol endpoints answer in this wire format, the deliberate exception to
+ *   RFC 9457 that RFC-0031 §10.3 records.
  * - **Strutvane's stable `code`** (RFC-0003): a lowercase `oauth_*` code per *reason*, so a
- *   developer (and the catalog) can tell `oauth_pkce_required` from `oauth_redirect_uri_mismatch`,
- *   which the protocol lumps together as `invalid_request`.
+ *   developer (and the catalog) can tell `oauth_duplicate_parameter` from
+ *   `oauth_missing_parameter`, which the protocol lumps together as `invalid_request`.
  *
  * Messages come from the catalog (`messages.ts`) and are built from our own validated values only:
  * they never echo a token, a code, a secret, a verifier or a client's raw input.
@@ -20,23 +21,16 @@
  * The registered OAuth / OpenID Connect error codes this server answers with.
  *
  * @example
- * const error: OAuthErrorCode = 'invalid_grant'
+ * const error: OAuthErrorCode = 'invalid_client'
  */
 export type OAuthErrorCode =
   | 'invalid_request'
   | 'invalid_client'
-  | 'invalid_grant'
   | 'unauthorized_client'
   | 'unsupported_grant_type'
-  | 'unsupported_response_type'
   | 'invalid_scope'
-  | 'access_denied'
   | 'server_error'
   | 'temporarily_unavailable'
-  | 'login_required'
-  | 'consent_required'
-  | 'request_not_supported'
-  | 'request_uri_not_supported'
   | 'invalid_token'
   | 'insufficient_scope'
 
@@ -45,10 +39,14 @@ export type OAuthErrorCode =
  * and HTTP status it maps to.
  *
  * @example
- * REASONS.oauth_pkce_required // { error: 'invalid_request', status: 400 }
+ * REASONS.oauth_missing_parameter // { error: 'invalid_request', status: 400 }
  */
 export const REASONS = Object.freeze({
   oauth_invalid_config: { error: 'server_error', status: 500 },
+  oauth_invalid_scope_map: { error: 'server_error', status: 500 },
+  oauth_signing_key_missing: { error: 'server_error', status: 500 },
+  oauth_signing_key_invalid: { error: 'server_error', status: 500 },
+  oauth_server_error: { error: 'server_error', status: 500 },
   oauth_unavailable: { error: 'temporarily_unavailable', status: 503 },
   oauth_rate_limited: { error: 'temporarily_unavailable', status: 429 },
   oauth_unsupported_media_type: { error: 'invalid_request', status: 415 },
@@ -57,32 +55,15 @@ export const REASONS = Object.freeze({
   oauth_duplicate_parameter: { error: 'invalid_request', status: 400 },
   oauth_missing_parameter: { error: 'invalid_request', status: 400 },
   oauth_invalid_parameter: { error: 'invalid_request', status: 400 },
-  oauth_unknown_client: { error: 'invalid_client', status: 401 },
+  oauth_method_not_allowed: { error: 'invalid_request', status: 405 },
   oauth_client_auth_failed: { error: 'invalid_client', status: 401 },
   oauth_client_auth_ambiguous: { error: 'invalid_request', status: 400 },
-  oauth_public_client_not_allowed: { error: 'unauthorized_client', status: 400 },
   oauth_grant_not_allowed: { error: 'unauthorized_client', status: 400 },
+  oauth_introspection_not_allowed: { error: 'unauthorized_client', status: 403 },
   oauth_unsupported_grant_type: { error: 'unsupported_grant_type', status: 400 },
-  oauth_unsupported_response_type: { error: 'unsupported_response_type', status: 400 },
-  oauth_unsupported_response_mode: { error: 'invalid_request', status: 400 },
-  oauth_redirect_uri_mismatch: { error: 'invalid_request', status: 400 },
-  oauth_pkce_required: { error: 'invalid_request', status: 400 },
-  oauth_pkce_method_unsupported: { error: 'invalid_request', status: 400 },
-  oauth_pkce_failed: { error: 'invalid_grant', status: 400 },
   oauth_invalid_scope: { error: 'invalid_scope', status: 400 },
-  oauth_invalid_code: { error: 'invalid_grant', status: 400 },
-  oauth_code_replayed: { error: 'invalid_grant', status: 400 },
-  oauth_invalid_refresh_token: { error: 'invalid_grant', status: 400 },
-  oauth_refresh_token_reused: { error: 'invalid_grant', status: 400 },
-  oauth_access_denied: { error: 'access_denied', status: 403 },
-  oauth_login_required: { error: 'login_required', status: 401 },
-  oauth_consent_required: { error: 'consent_required', status: 403 },
-  oauth_request_object_unsupported: { error: 'request_not_supported', status: 400 },
-  oauth_request_uri_unsupported: { error: 'request_uri_not_supported', status: 400 },
-  oauth_authorization_expired: { error: 'invalid_request', status: 400 },
   oauth_invalid_token: { error: 'invalid_token', status: 401 },
   oauth_insufficient_scope: { error: 'insufficient_scope', status: 403 },
-  oauth_no_signing_key: { error: 'server_error', status: 500 },
 } as const satisfies Readonly<
   Record<string, { readonly error: OAuthErrorCode; readonly status: number }>
 >)
@@ -91,7 +72,7 @@ export const REASONS = Object.freeze({
  * A stable Strutvane reason code.
  *
  * @example
- * const reason: OAuthReason = 'oauth_refresh_token_reused'
+ * const reason: OAuthReason = 'oauth_client_auth_failed'
  */
 export type OAuthReason = keyof typeof REASONS
 
@@ -104,23 +85,16 @@ export const OAUTH_REASONS: readonly OAuthReason[] = Object.freeze(
  * The short RFC 9457 `title` per protocol error.
  *
  * @example
- * ERROR_TITLES.invalid_grant // 'Invalid grant'
+ * ERROR_TITLES.invalid_client // 'Client authentication failed'
  */
 export const ERROR_TITLES: Readonly<Record<OAuthErrorCode, string>> = Object.freeze({
   invalid_request: 'Invalid request',
   invalid_client: 'Client authentication failed',
-  invalid_grant: 'Invalid grant',
   unauthorized_client: 'Client not allowed',
   unsupported_grant_type: 'Unsupported grant type',
-  unsupported_response_type: 'Unsupported response type',
   invalid_scope: 'Invalid scope',
-  access_denied: 'Access denied',
   server_error: 'Server error',
   temporarily_unavailable: 'Temporarily unavailable',
-  login_required: 'Sign-in required',
-  consent_required: 'Consent required',
-  request_not_supported: 'Request objects not supported',
-  request_uri_not_supported: 'Request URIs not supported',
   invalid_token: 'Invalid token',
   insufficient_scope: 'Insufficient scope',
 })
@@ -185,7 +159,7 @@ export function isOAuthError(value: unknown): value is OAuthError {
  * A configuration error, raised at boot with the setting named.
  *
  * @example
- * throw configError('issuer must be an https URL')
+ * throw configError('ttl.accessToken must be a whole number from 60 to 3600')
  */
 export function configError(detail: string): OAuthError {
   return new OAuthError('oauth_invalid_config', {
