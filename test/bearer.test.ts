@@ -63,7 +63,7 @@ describe('oauth.bearer (seam forced on)', () => {
 
   it("gives a tenant client's actor its owner tenant", async () => {
     const { fx, run } = await setup()
-    const client = await fx.client({ ownerTenantId: TENANT_A })
+    const client = await fx.client({ ownerTenantId: TENANT_A, roles: [] })
     const { result } = await run(payload(`Bearer ${await fx.token(client)}`))
     expect(result?.actor).toMatchObject({ tenantId: TENANT_A })
     expect(result?.tenant).toEqual({ id: TENANT_A, strategy: 'shared' })

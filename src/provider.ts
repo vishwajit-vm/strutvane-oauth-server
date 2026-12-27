@@ -126,6 +126,7 @@ export class OAuthServerServiceProvider extends ServiceProvider {
         container.has(EventBusToken) ? (app.make(EventBusToken) as unknown as OAuthBus) : undefined,
       logger,
     )
+    const tenancy = tenancyOn(app)
     const tokens = new TokenService({
       settings,
       issuer,
@@ -134,6 +135,7 @@ export class OAuthServerServiceProvider extends ServiceProvider {
       clients,
       grants,
       audit,
+      tenancy,
       now,
     })
     const keys = new KeyAdmin({
@@ -153,7 +155,7 @@ export class OAuthServerServiceProvider extends ServiceProvider {
       digests,
       audit,
       now,
-      tenancy: tenancyOn(app),
+      tenancy,
       onRevoked: () => tokens.forgetChecks(),
     })
     const server: OAuthServer = {

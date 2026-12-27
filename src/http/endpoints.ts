@@ -21,7 +21,11 @@
 
 import type { Logger } from '@strutvane/framework/contracts'
 import type { HttpRequestHookPayload } from '@strutvane/framework/http'
-import { authenticateClient, presentedCredentials } from '../client-auth.ts'
+import {
+  authenticateClient,
+  type PresentedCredentials,
+  presentedCredentials,
+} from '../client-auth.ts'
 import { isClientId } from '../credentials.ts'
 import type { Digests } from '../digest.ts'
 import { errorFields, isOAuthError, OAuthError } from '../errors.ts'
@@ -95,6 +99,7 @@ export function createEndpoints(
     [PATHS.openidMetadata]: async () => metadata(metadataDocument(deps.issuer, deps.settings)),
   }
 
+  let warnedAddress = false
   return async (payload, control) => {
     if (payload.response !== undefined) return undefined
     const { request } = payload
@@ -112,6 +117,17 @@ export function createEndpoints(
       } else if (post !== undefined && request.method !== 'POST') {
         response = methodNotAllowed(request.method, ['POST'], deps.catalog)
       } else if (post !== undefined) {
+        if (payload.clientAddress === undefined && !warnedAddress) {
+          warnedAddress = true
+          deps
+            .logger()
+            .warn(
+              'oauth-server: the client address is unknown, so failed-authentication limits share one bucket',
+              {
+                hint: 'Run the app where the framework can see the client address, or configure trustProxy behind a proxy.',
+              },
+            )
+        }
         basicChallenge = request.headers.has('authorization')
         const { client, form } = await authenticated(deps, request, payload.clientAddress)
         await deps.limiter().client(post.limit, client.clientId)
@@ -134,28 +150,53 @@ async function authenticated(
   request: Request,
   address: string | undefined,
 ): Promise<{ readonly client: ClientRecord; readonly form: Form }> {
-  await deps.limiter().checkFailures(address)
   const form = await readForm(request)
+  let presented: PresentedCredentials
   try {
-    const presented = presentedCredentials(request, form)
+    presented = presentedCredentials(request, form)
+  } catch (error) {
+    if (isOAuthError(error) && error.reason === 'oauth_client_auth_failed')
+      await failed(deps, address, undefined)
+    throw error
+  }
+  const claimed =
+    presented.clientId !== undefined && isClientId(presented.clientId)
+      ? presented.clientId
+      : undefined
+  if (claimed === undefined) {
+    await failed(deps, address, undefined)
+    throw new OAuthError('oauth_client_auth_failed', { message: 'malformed or missing client id' })
+  }
+  await deps.limiter().attempt(address, claimed)
+  try {
     const client = await authenticateClient(presented, {
       clients: deps.clients(),
       digests: deps.digests(),
       now: deps.now(),
     })
+    await deps.limiter().succeeded(address, claimed)
     return { client, form }
   } catch (error) {
-    if (isOAuthError(error) && error.reason === 'oauth_client_auth_failed') {
-      await deps.limiter().failure(address)
-      const claimed = form.get('client_id')
-      await deps.audit().emit('oauth.client_auth.failed', {
-        // Only a well-formed id is recorded, so the audit can't be stuffed with arbitrary text.
-        clientId: claimed !== undefined && isClientId(claimed) ? claimed : null,
-        address: address === undefined ? null : address.slice(0, 64),
-      })
-    }
+    if (isOAuthError(error) && error.reason === 'oauth_client_auth_failed')
+      await failed(deps, address, claimed)
     throw error
   }
+}
+
+/** Record a failed client authentication; one that named no client counts against the address. */
+async function failed(
+  deps: EndpointDeps,
+  address: string | undefined,
+  clientId: string | undefined,
+): Promise<void> {
+  // Counted first: once an address is over its budget, its failures are refused without writing
+  // more audit events, so a flood can't fill the log.
+  if (clientId === undefined) await deps.limiter().anonymousFailure(address)
+  await deps.audit().emit('oauth.client_auth.failed', {
+    // Only a well-formed id is recorded, so the audit can't be stuffed with arbitrary text.
+    clientId: clientId ?? null,
+    address: address === undefined ? null : address.slice(0, 64),
+  })
 }
 
 async function token(deps: EndpointDeps, client: ClientRecord, form: Form): Promise<Response> {

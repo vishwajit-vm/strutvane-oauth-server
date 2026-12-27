@@ -64,7 +64,8 @@ describe('access token verification', () => {
         .sign(privateKey)
       expect(await verify(token)).toBeNull()
     }
-    expect(fx.logger.messages('info').some((m) => m.includes('oauth.token.rejected'))).toBe(true)
+    // Never signed by us, so not audited (leaked-key.test.ts covers what is).
+    expect(fx.logger.messages('info').some((m) => m.includes('oauth.token.rejected'))).toBe(false)
   })
 
   it('refuses a tampered payload, the wrong audience or issuer, and expired tokens', async () => {

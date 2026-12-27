@@ -18,7 +18,8 @@ import { newClientId, newClientSecret, secretHint } from './credentials.ts'
 import type { Digests } from './digest.ts'
 import { OAuthError } from './errors.ts'
 import type { OAuthAudit } from './events.ts'
-import { hasControlCharacter, type OAuthServerSettings, OIDC_SCOPES } from './settings.ts'
+import { scopeRefusal } from './scopes.ts'
+import { hasControlCharacter, type OAuthServerSettings } from './settings.ts'
 import { type ClientRecord, type ClientStore, MAX_ACTIVE_SECRETS } from './store/clients.ts'
 import type { GrantStore } from './store/grants.ts'
 
@@ -100,6 +101,14 @@ export class ClientAdmin {
     if (input.ownerTenantId !== undefined && !TENANT_ID.test(input.ownerTenantId))
       throw invalid('tenant', 'a tenant id')
     for (const role of input.roles) if (!ROLE.test(role)) throw invalid('role', 'a role name')
+    // RFC-0031 §5.2: a tenant client may hold only tenant roles. The role map's scope isn't
+    // readable through a framework contract yet (NEXT.md), so tenant clients get no roles at all
+    // rather than any role name an operator types.
+    if (input.ownerTenantId !== undefined && input.roles.length > 0)
+      throw invalid(
+        'role',
+        'no roles for a tenant client in this release (tenant-role checks need a framework contract)',
+      )
     if (input.roles.length > 20) throw invalid('role', 'at most 20 roles')
     this.#checkScopes(input.scopes, input.ownerTenantId === undefined)
     const now = this.#deps.now()
@@ -219,24 +228,12 @@ export class ClientAdmin {
   #checkScopes(scopes: readonly string[], platform: boolean): void {
     if (scopes.length > 32) throw invalid('scope', 'at most 32 scopes')
     for (const name of scopes) {
-      const scope = this.#deps.settings.scopes[name]
-      if ((OIDC_SCOPES as readonly string[]).includes(name))
-        throw invalid(
-          'scope',
-          `a scope from config/oauth-server.ts ("${name}" needs a user, and client credentials have none)`,
-        )
-      if (scope === undefined || !Object.hasOwn(this.#deps.settings.scopes, name))
-        throw invalid(
-          'scope',
-          `a scope from config/oauth-server.ts ("${name.slice(0, 64)}" is not one)`,
-        )
-      if (scope.operatorOnly && !platform)
-        throw invalid('scope', `a scope a tenant client may hold ("${name}" is operatorOnly)`)
-      if (platform && this.#deps.tenancy && !scope.platform && !scope.operatorOnly)
-        throw invalid(
-          'scope',
-          `a platform scope for a client without a tenant ("${name}" is not marked platform: true; pass --tenant for a tenant client)`,
-        )
+      const refusal = scopeRefusal(name, this.#deps.settings.scopes, {
+        platform,
+        tenancy: this.#deps.tenancy,
+      })
+      if (refusal !== undefined)
+        throw invalid('scope', `a scope this client may hold ("${name.slice(0, 64)}" ${refusal})`)
     }
   }
 }

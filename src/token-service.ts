@@ -17,10 +17,10 @@ import { OAuthError } from './errors.ts'
 import type { OAuthAudit } from './events.ts'
 import type { KeyRing } from './keys/key-ring.ts'
 import { LEEWAY_MS } from './keys/key-store.ts'
-import { clientCredentialsScopes, parseScope } from './scopes.ts'
+import { clientCredentialsScopes, effectiveScopes, parseScope, type ScopeHolder } from './scopes.ts'
 import type { OAuthServerSettings } from './settings.ts'
 import type { ClientRecord, ClientStore } from './store/clients.ts'
-import type { GrantStore } from './store/grants.ts'
+import type { GrantRecord, GrantStore } from './store/grants.ts'
 
 /** How long a grant check is trusted (RFC-0031 §5.4: a revoked token lives at most 30 s). */
 export const GRANT_CACHE_MS = 30_000
@@ -65,13 +65,31 @@ export interface TokenServiceDeps {
   readonly clients: ClientStore
   readonly grants: GrantStore
   readonly audit: OAuthAudit
+  /** Whether the app has tenancy on (decides which scopes a platform client may use). */
+  readonly tenancy: boolean
   readonly now: () => number
 }
 
+/** A grant check: the grant and client when both were valid, kept {@link GRANT_CACHE_MS}. */
 interface CachedCheck {
   readonly at: number
-  readonly client: ClientRecord | undefined
+  readonly valid: { readonly grant: GrantRecord; readonly client: ClientRecord } | undefined
 }
+
+/**
+ * Verification failures that happen before the signature is known to be ours. They are not
+ * audited (anyone can send garbage, and auditing each would let them flood the log and the event
+ * outbox); only tokens we signed and then refused are.
+ */
+const UNAUDITED_REASONS: ReadonlySet<string> = new Set([
+  'malformed',
+  'wrong_type',
+  'remote_key_header',
+  'unknown_key',
+  'wrong_algorithm',
+  'invalid',
+  'missing_claims',
+])
 
 /**
  * The protocol operations.
@@ -102,7 +120,12 @@ export class TokenService {
     const { settings, grants, clients, now } = this.#deps
     if (!client.grantTypes.includes('client_credentials'))
       throw new OAuthError('oauth_grant_not_allowed', { params: { grant: 'client_credentials' } })
-    const scopes = clientCredentialsScopes(parseScope(scopeParam), client.scopes, settings.scopes)
+    const scopes = clientCredentialsScopes(
+      parseScope(scopeParam),
+      client.scopes,
+      settings.scopes,
+      this.#holder(client),
+    )
     const at = now()
     const grant = await grants.clientCredentials(
       client.clientId,
@@ -150,12 +173,20 @@ export class TokenService {
     const claims = await this.#signed(token, (why) => {
       reason = why
     })
-    if (claims === null) return this.#rejected(reason)
-    const client = await this.#grantCheck(claims)
-    if (client === undefined) return this.#rejected('grant_revoked', claims.clientId)
+    if (claims === null) return UNAUDITED_REASONS.has(reason) ? null : this.#rejected(reason)
+    const valid = await this.#grantCheck(claims)
+    if (valid === undefined) return this.#rejected('grant_revoked', claims.clientId)
     if (await this.#deps.grants.isDenied(claims.jti))
       return this.#rejected('token_revoked', claims.clientId)
-    return { claims, client }
+    // A token keeps only the scopes its grant and client still allow under the current map, so
+    // neither a forged scope claim nor a later tightening of the map widens what it can do.
+    const scopes = effectiveScopes(
+      claims.scopes,
+      [valid.grant.scopes, valid.client.scopes],
+      this.#deps.settings.scopes,
+      this.#holder(valid.client),
+    )
+    return { claims: { ...claims, scopes }, client: valid.client }
   }
 
   /**
@@ -227,27 +258,42 @@ export class TokenService {
     })
   }
 
-  /** The token's client when its grant and client are both still valid. */
-  async #grantCheck(claims: AccessTokenClaims): Promise<ClientRecord | undefined> {
+  /** Who a client is, for the scope rules. */
+  #holder(client: ClientRecord): ScopeHolder {
+    return { platform: client.ownerTenantId === undefined, tenancy: this.#deps.tenancy }
+  }
+
+  /**
+   * The token's grant and client when both are still valid and match the token: same client,
+   * same tenant. The cache holds the grant itself, so the tenant is compared on every call, not
+   * only on a miss.
+   */
+  async #grantCheck(claims: AccessTokenClaims): Promise<CachedCheck['valid']> {
     const now = this.#deps.now()
     const cached = this.#checks.get(claims.gid)
-    if (cached !== undefined && now - cached.at < GRANT_CACHE_MS && now >= cached.at)
-      return cached.client?.clientId === claims.clientId ? cached.client : undefined
-    const grant = await this.#deps.grants.find(claims.gid)
-    let client: ClientRecord | undefined
-    if (
-      grant !== undefined &&
-      grant.revokedAt === undefined &&
-      (grant.expiresAt === undefined || grant.expiresAt > now) &&
-      grant.clientId === claims.clientId &&
-      grant.boundTenantId === claims.tenant
-    ) {
-      const found = await this.#deps.clients.find(grant.clientId)
-      if (found !== undefined && found.revokedAt === undefined) client = found
+    const fresh = cached !== undefined && now - cached.at < GRANT_CACHE_MS && now >= cached.at
+    const valid = fresh ? cached.valid : await this.#loadGrant(claims.gid, now)
+    if (!fresh) {
+      if (this.#checks.size >= GRANT_CACHE_SIZE) this.#checks.clear()
+      this.#checks.set(claims.gid, { at: now, valid })
     }
-    if (this.#checks.size >= GRANT_CACHE_SIZE) this.#checks.clear()
-    this.#checks.set(claims.gid, { at: now, client })
-    return client
+    if (valid === undefined) return undefined
+    if (valid.grant.clientId !== claims.clientId || valid.grant.boundTenantId !== claims.tenant)
+      return undefined
+    return valid
+  }
+
+  async #loadGrant(gid: string, now: number): Promise<CachedCheck['valid']> {
+    const grant = await this.#deps.grants.find(gid)
+    if (
+      grant === undefined ||
+      grant.revokedAt !== undefined ||
+      (grant.expiresAt !== undefined && grant.expiresAt <= now)
+    )
+      return undefined
+    const client = await this.#deps.clients.find(grant.clientId)
+    if (client === undefined || client.revokedAt !== undefined) return undefined
+    return { grant, client }
   }
 
   async #rejected(reason: string, clientId?: string): Promise<null> {

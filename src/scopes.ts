@@ -79,42 +79,101 @@ export function checkScopeMap(
  */
 export function parseScope(value: string | undefined): readonly string[] {
   if (value === undefined) return []
-  if (value.length > MAX_SCOPE_LENGTH)
-    throw new OAuthError('oauth_invalid_scope', {
-      params: { scope: `longer than ${MAX_SCOPE_LENGTH}` },
-    })
+  if (value.length > MAX_SCOPE_LENGTH) throw new OAuthError('oauth_invalid_scope')
   const out: string[] = []
   for (const name of value.split(' ')) {
     if (name === '') continue
-    if (!SCOPE_TOKEN.test(name))
-      throw new OAuthError('oauth_invalid_scope', { params: { scope: printable(name) } })
+    if (!SCOPE_TOKEN.test(name)) throw new OAuthError('oauth_invalid_scope')
     if (!out.includes(name)) out.push(name)
   }
-  if (out.length > MAX_SCOPES)
-    throw new OAuthError('oauth_invalid_scope', { params: { scope: `more than ${MAX_SCOPES}` } })
+  if (out.length > MAX_SCOPES) throw new OAuthError('oauth_invalid_scope')
   return out
 }
 
 /**
- * The scopes a client-credentials request gets: what it named (each one in the client's
- * allow-list and in the scope map, never an OpenID Connect scope: there is no user), or the
- * client's whole allow-list when it named none.
+ * Who would hold a scope: a platform client (no owner tenant) or a tenant client, and whether
+ * tenancy is on in the app.
  *
- * @throws OAuthError `oauth_invalid_scope`, naming the first refused scope.
  * @example
- * clientCredentialsScopes(['invoices:read'], client.scopes, settings.scopes)
+ * const holder: ScopeHolder = { platform: client.ownerTenantId === undefined, tenancy: true }
+ */
+export interface ScopeHolder {
+  readonly platform: boolean
+  readonly tenancy: boolean
+}
+
+/**
+ * Why `holder` may not hold scope `name` under the current map, or `undefined` when it may. The
+ * one place these rules live: they are checked when a client is made, again when a token is
+ * issued, and again when one is verified, so a later change to the map (a scope made
+ * `operatorOnly`, or no longer `platform`) applies to existing clients and tokens at once.
+ *
+ * - an OpenID Connect scope needs a user, and client credentials have none;
+ * - a scope must be in the map;
+ * - only platform clients may hold an `operatorOnly` scope (RFC-0031 §4.3);
+ * - with tenancy on, a platform client acts outside every tenant, so it may hold only scopes
+ *   marked `platform` or `operatorOnly` (RFC-0031 §5.3 step 6).
+ *
+ * @example
+ * scopeRefusal('admin:users', map, { platform: false, tenancy: true }) // 'is operatorOnly'
+ */
+export function scopeRefusal(
+  name: string,
+  map: Readonly<Record<string, ScopeSettings>>,
+  holder: ScopeHolder,
+): string | undefined {
+  if ((OIDC_SCOPES as readonly string[]).includes(name))
+    return 'needs a user, and client credentials have none'
+  const scope = Object.hasOwn(map, name) ? map[name] : undefined
+  if (scope === undefined) return 'is not in config/oauth-server.ts'
+  if (scope.operatorOnly && !holder.platform)
+    return 'is operatorOnly, which only platform clients may hold'
+  if (holder.platform && holder.tenancy && !scope.platform && !scope.operatorOnly)
+    return 'is not marked platform: true, which a client without a tenant needs'
+  return undefined
+}
+
+/**
+ * The scopes a client-credentials request gets: what it named (each one in the client's
+ * allow-list and allowed by {@link scopeRefusal}), or every allowed scope of the allow-list when
+ * it named none.
+ *
+ * @throws OAuthError `oauth_invalid_scope` for a refused scope (the answer names none).
+ * @example
+ * clientCredentialsScopes(['invoices:read'], client.scopes, settings.scopes, holder)
  */
 export function clientCredentialsScopes(
   requested: readonly string[],
   allowed: readonly string[],
   map: Readonly<Record<string, ScopeSettings>>,
+  holder: ScopeHolder,
 ): readonly string[] {
-  const usable = allowed.filter((name) => Object.hasOwn(map, name))
+  const usable = allowed.filter((name) => scopeRefusal(name, map, holder) === undefined)
   if (requested.length === 0) return usable
   for (const name of requested)
-    if ((OIDC_SCOPES as readonly string[]).includes(name) || !usable.includes(name))
-      throw new OAuthError('oauth_invalid_scope', { params: { scope: printable(name) } })
+    if (!usable.includes(name)) throw new OAuthError('oauth_invalid_scope')
   return requested
+}
+
+/**
+ * The scopes a token may still use: those it carries that are also in its grant and its client's
+ * current allow-list, and still allowed by {@link scopeRefusal}. A token signed with a leaked key
+ * can't add scopes, and a change to the map or the client narrows existing tokens at once.
+ *
+ * @example
+ * effectiveScopes(claims.scopes, [grant.scopes, client.scopes], map, holder)
+ */
+export function effectiveScopes(
+  carried: readonly string[],
+  limits: readonly (readonly string[])[],
+  map: Readonly<Record<string, ScopeSettings>>,
+  holder: ScopeHolder,
+): readonly string[] {
+  return carried.filter(
+    (name) =>
+      limits.every((limit) => limit.includes(name)) &&
+      scopeRefusal(name, map, holder) === undefined,
+  )
 }
 
 /**
@@ -132,9 +191,4 @@ export function ceilingOf(
   for (const name of scopes)
     if (Object.hasOwn(map, name)) for (const p of map[name]?.permissions ?? []) out.add(p)
   return [...out]
-}
-
-/** A scope name safe to put in a message: printable ASCII, clipped. */
-function printable(name: string): string {
-  return name.replace(/[^\x21-\x7e]/g, '?').slice(0, 64)
 }

@@ -39,7 +39,7 @@ const REASON_MESSAGES: Readonly<Record<OAuthReason, string>> = {
   oauth_grant_not_allowed: 'The client is not allowed to use the {grant} grant.',
   oauth_introspection_not_allowed: 'The client is not allowed to introspect tokens.',
   oauth_unsupported_grant_type: 'The grant type is not supported.',
-  oauth_invalid_scope: 'The requested scope is unknown or not allowed for this client: {scope}.',
+  oauth_invalid_scope: 'The requested scope is unknown or not allowed for this client.',
   oauth_invalid_token: 'The access token is not valid.',
   oauth_insufficient_scope: 'The access token does not have the {scope} scope.',
 }

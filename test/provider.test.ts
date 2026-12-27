@@ -86,7 +86,7 @@ describe('OAuthServerServiceProvider', () => {
           )
         ).status,
       ).toBe(401)
-    // Even the right secret is refused from that address now.
+    // Even the right secret is refused for that client from that address now.
     expect(
       (
         await fx.post(
@@ -96,5 +96,55 @@ describe('OAuthServerServiceProvider', () => {
         )
       ).status,
     ).toBe(429)
+    // A third client behind the same address (a proxy, NAT) is not locked out by those failures.
+    const third = await fx.client()
+    expect(
+      (
+        await fx.post(
+          '/oauth/token',
+          { grant_type: 'client_credentials' },
+          { basic: [third.id, third.secret] },
+        )
+      ).status,
+    ).toBe(200)
+  })
+
+  it('caps failures that name no client per address, without auditing past the cap', async () => {
+    const fx = await oauthApp({
+      settings: { scopes: SCOPES, rateLimits: { tokenFailures: 1 } },
+    })
+    // The address-wide budget is ten times the per-client one.
+    for (let i = 0; i < 10; i++)
+      expect(
+        (await fx.post('/oauth/token', { grant_type: 'client_credentials', client_id: 'nope' }))
+          .status,
+      ).toBe(401)
+    const audited = () =>
+      fx.logger.messages('warn').filter((m) => m.includes('oauth.client_auth.failed')).length
+    expect(audited()).toBe(10)
+    for (let i = 0; i < 5; i++)
+      expect(
+        (await fx.post('/oauth/token', { grant_type: 'client_credentials', client_id: 'nope' }))
+          .status,
+      ).toBe(429)
+    expect(audited()).toBe(10)
+  })
+
+  it('counts a parallel burst of wrong secrets before checking any of them', async () => {
+    const fx = await oauthApp({
+      settings: { scopes: SCOPES, rateLimits: { tokenFailures: 3 } },
+    })
+    const client = await fx.client()
+    const statuses = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        fx.post(
+          '/oauth/token',
+          { grant_type: 'client_credentials' },
+          { basic: [client.id, 'svcs_wrong'] },
+        ),
+      ),
+    ).then((responses) => responses.map((r) => r.status))
+    expect(statuses.filter((s) => s === 401).length).toBeLessThanOrEqual(3)
+    expect(statuses.filter((s) => s === 429).length).toBeGreaterThanOrEqual(7)
   })
 })

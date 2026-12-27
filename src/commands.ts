@@ -15,8 +15,8 @@
  * @module
  */
 import { constants } from 'node:fs'
-import { lstat, open } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { type FileHandle, lstat, open, unlink } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
 import type { AnyCommand, CommandContext } from '@strutvane/framework/console'
 import { defineCommand } from '@strutvane/framework/console'
 import { OAuthError } from './errors.ts'
@@ -88,21 +88,28 @@ export function oauthCommands(service: () => OAuthServer, run: Runner): readonly
         'node strut oauth:client:create "Gateway" --introspect --secret-file .secrets/gateway.txt',
       ],
       async run(ctx) {
-        const secretFile = ctx.flags['secret-file']
-        if (secretFile === undefined) refusePrinting(ctx)
-        const { client, secret } = await run(() =>
-          service().clients.create({
-            name: ctx.args.name,
-            scopes: ctx.flags.scope,
-            roles: ctx.flags.role,
-            introspect: ctx.flags.introspect,
-            ownerTenantId: ctx.flags.tenant,
-            createdBy: 'cli',
-            secretDays: wholeNumber(ctx.flags['secret-days'], 'secret-days'),
-          }),
+        const { target, result } = await withSecretTarget(ctx, ctx.flags['secret-file'], () =>
+          run(() =>
+            service().clients.create({
+              name: ctx.args.name,
+              scopes: ctx.flags.scope,
+              roles: ctx.flags.role,
+              introspect: ctx.flags.introspect,
+              ownerTenantId: ctx.flags.tenant,
+              createdBy: 'cli',
+              secretDays: wholeNumber(ctx.flags['secret-days'], 'secret-days'),
+            }),
+          ),
         )
+        const { client, secret } = result
         ctx.out.success(`Created client ${client.clientId} (${client.name}).`)
-        await deliverSecret(ctx, secret, secretFile)
+        try {
+          await deliverSecret(ctx, secret, target)
+        } catch (error) {
+          // Nobody has the secret: a client without one is useless, so take it back.
+          await run(() => service().clients.revoke(client.clientId))
+          throw error
+        }
         return {
           data: {
             client_id: client.clientId,
@@ -174,17 +181,21 @@ export function oauthCommands(service: () => OAuthServer, run: Runner): readonly
       },
       examples: ['node strut oauth:client:secret svc_… --keep-old 2'],
       async run(ctx) {
-        const secretFile = ctx.flags['secret-file']
-        if (secretFile === undefined) refusePrinting(ctx)
         const keepOldHours = wholeNumber(ctx.flags['keep-old'], 'keep-old')
-        const secret = await run(() =>
-          service().clients.rotateSecret(ctx.args.client, {
-            ...(keepOldHours === undefined ? {} : { keepOldHours }),
-            secretDays: wholeNumber(ctx.flags['secret-days'], 'secret-days'),
-          }),
+        const secretDays = wholeNumber(ctx.flags['secret-days'], 'secret-days')
+        const { target, result: secret } = await withSecretTarget(
+          ctx,
+          ctx.flags['secret-file'],
+          () =>
+            run(() =>
+              service().clients.rotateSecret(ctx.args.client, {
+                ...(keepOldHours === undefined ? {} : { keepOldHours }),
+                secretDays,
+              }),
+            ),
         )
         ctx.out.success(`Rotated the secret of ${ctx.args.client}.`)
-        await deliverSecret(ctx, secret, secretFile)
+        await deliverSecret(ctx, secret, target)
         return { data: { client_id: ctx.args.client } }
       },
     }),
@@ -310,19 +321,24 @@ function refusePrinting(ctx: CommandContext): void {
     })
 }
 
-async function deliverSecret(
-  ctx: CommandContext,
-  secret: string,
-  file: string | undefined,
-): Promise<void> {
+/**
+ * Where a new secret goes: printed to the terminal, or a file opened **before** anything changes
+ * in the database, so a refused path (missing folder, existing file, tracked by git) never leaves
+ * a secret nobody received.
+ */
+interface SecretTarget {
+  readonly file: string | undefined
+  readonly handle: FileHandle | undefined
+}
+
+/**
+ * Check where the secret will go, before the database changes: refuses printing where it would
+ * leak (CI, a non-TTY, `--json`), and creates the `--secret-file` as a new 0600 file.
+ */
+async function prepareSecret(ctx: CommandContext, file: string | undefined): Promise<SecretTarget> {
   if (file === undefined) {
-    ctx.out.line('')
-    ctx.out.line(`  Client secret: ${secret}`)
-    ctx.out.line('')
-    ctx.out.warn(
-      'This secret is shown once. Store it in your secret manager now; it cannot be shown again.',
-    )
-    return
+    refusePrinting(ctx)
+    return { file, handle: undefined }
   }
   const path = resolve(ctx.cwd, file)
   await refuseTrackedPath(ctx, path)
@@ -337,17 +353,71 @@ async function deliverSecret(
       cause: error,
     })
   })
+  return { file, handle }
+}
+
+/** The service call failed: remove the empty file prepared for the secret. */
+async function abandonSecret(ctx: CommandContext, target: SecretTarget): Promise<void> {
+  if (target.handle === undefined || target.file === undefined) return
+  await target.handle.close()
+  await unlink(resolve(ctx.cwd, target.file)).catch(() => undefined)
+}
+
+/**
+ * Run the database change only once the secret's destination is ready, and clean up that
+ * destination if the change fails.
+ */
+async function withSecretTarget<T>(
+  ctx: CommandContext,
+  file: string | undefined,
+  change: () => Promise<T>,
+): Promise<{ readonly target: SecretTarget; readonly result: T }> {
+  const target = await prepareSecret(ctx, file)
   try {
-    await handle.writeFile(`${secret}\n`, 'utf8')
-  } finally {
-    await handle.close()
+    return { target, result: await change() }
+  } catch (error) {
+    await abandonSecret(ctx, target)
+    throw error
   }
-  ctx.out.success(`Wrote the client secret to ${file} (mode 0600).`)
+}
+
+/** Show the secret once, or write it to the prepared file. */
+async function deliverSecret(
+  ctx: CommandContext,
+  secret: string,
+  target: SecretTarget,
+): Promise<void> {
+  if (target.handle === undefined || target.file === undefined) {
+    ctx.out.line('')
+    ctx.out.line(`  Client secret: ${secret}`)
+    ctx.out.line('')
+    ctx.out.warn(
+      'This secret is shown once. Store it in your secret manager now; it cannot be shown again.',
+    )
+    return
+  }
+  try {
+    await target.handle.writeFile(`${secret}\n`, 'utf8')
+  } finally {
+    await target.handle.close()
+  }
+  ctx.out.success(`Wrote the client secret to ${target.file} (mode 0600).`)
   if (ctx.services.platform === 'win32')
     ctx.out.warn('Windows does not enforce file mode 0600: restrict access to the file yourself.')
 }
 
 /** A path inside a git working tree must be ignored by git, so the secret is never committed. */
+/** Is there a `.git` entry in `directory` or any folder above it? */
+async function hasGitFolderAbove(directory: string): Promise<boolean> {
+  let current = directory
+  for (;;) {
+    if ((await lstat(join(current, '.git')).catch(() => undefined)) !== undefined) return true
+    const parent = dirname(current)
+    if (parent === current) return false
+    current = parent
+  }
+}
+
 async function refuseTrackedPath(ctx: CommandContext, path: string): Promise<void> {
   const directory = dirname(path)
   const stat = await lstat(directory).catch(() => undefined)
@@ -359,7 +429,18 @@ async function refuseTrackedPath(ctx: CommandContext, path: string): Promise<voi
   const inside = await ctx.services
     .spawn('git', ['rev-parse', '--is-inside-work-tree'], { cwd: directory })
     .catch(() => undefined)
-  if (inside === undefined || inside.code !== 0 || inside.stdout.trim() !== 'true') return
+  if (inside === undefined || inside.code !== 0) {
+    // Only git's own "not a git repository" answer means outside a repository. Anything else
+    // (git missing, "dubious ownership", a crash) can't tell, so refuse unless no .git folder is
+    // found above: writing a secret into a repository unchecked is the failure to avoid.
+    const notRepository = inside !== undefined && /not a git repository/i.test(inside.stderr)
+    if (notRepository || !(await hasGitFolderAbove(directory))) return
+    throw new OAuthError('oauth_invalid_parameter', {
+      params: { name: 'secret-file' },
+      message: `Could not ask git whether ${path} is ignored, and it looks like it is inside a repository: fix git (is it installed? "safe.directory"?) or write the secret outside the repository.`,
+    })
+  }
+  if (inside.stdout.trim() !== 'true') return
   const ignored = await ctx.services.spawn('git', ['check-ignore', '-q', '--', path], {
     cwd: directory,
   })

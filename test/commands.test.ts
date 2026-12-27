@@ -3,7 +3,7 @@
  * `--secret-file` never overwrites or lands in git, destructive commands use the guard, and
  * nothing prints key material.
  */
-import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DAY, oauthApp, tempDir } from './helpers/app.ts'
@@ -31,7 +31,7 @@ function ctx(
     env?: Record<string, string>
     json?: boolean
     cwd?: string
-    git?: { inside: boolean; ignored: boolean }
+    git?: { inside: boolean; ignored: boolean; broken?: string }
   } = {},
 ): Ctx & Record<string, unknown> {
   const lines: string[] = []
@@ -67,10 +67,13 @@ function ctx(
       isTTY: options.tty ?? true,
       env: options.env ?? {},
       platform: 'linux',
-      spawn: async (_cmd: string, args: string[]) =>
-        args[0] === 'rev-parse'
-          ? { code: git.inside ? 0 : 128, stdout: git.inside ? 'true\n' : '', stderr: '' }
-          : { code: git.ignored ? 0 : 1, stdout: '', stderr: '' },
+      spawn: async (_cmd: string, args: string[]) => {
+        if (args[0] !== 'rev-parse') return { code: git.ignored ? 0 : 1, stdout: '', stderr: '' }
+        if (git.broken !== undefined) return { code: 128, stdout: '', stderr: git.broken }
+        return git.inside
+          ? { code: 0, stdout: 'true\n', stderr: '' }
+          : { code: 128, stdout: '', stderr: 'fatal: not a git repository (or any parent)' }
+      },
     },
     guardDestructive: () => {
       guarded.count += 1
@@ -179,6 +182,74 @@ describe('commands', () => {
     await expect(
       create.run(ctx({ args: { name: 'F' }, flags: { 'secret-file': join(dir, 'no', 'x.txt') } })),
     ).rejects.toThrow(/does not exist/)
+  })
+
+  it('refuses when git cannot answer inside a repository, and accepts outside one', async () => {
+    const fx = await oauthApp()
+    const create = command(fx, 'oauth:client:create')
+    const repo = tempDir('oauth-repo-')
+    mkdirSync(join(repo, '.git'))
+    mkdirSync(join(repo, 'secrets'))
+    const dubious = "fatal: detected dubious ownership in repository at '/x'"
+    const file = join(repo, 'secrets', 'x.txt')
+    await expect(
+      create.run(
+        ctx({
+          args: { name: 'G' },
+          flags: { 'secret-file': file },
+          git: { inside: false, ignored: false, broken: dubious },
+        }),
+      ),
+    ).rejects.toThrow(/Could not ask git/)
+    expect(existsSync(file)).toBe(false)
+    // The same failure with no repository above is not a reason to refuse.
+    const plain = join(tempDir('oauth-plain-'), 'x.txt')
+    await create.run(
+      ctx({
+        args: { name: 'H' },
+        flags: { 'secret-file': plain },
+        git: { inside: false, ignored: false, broken: dubious },
+      }),
+    )
+    expect(existsSync(plain)).toBe(true)
+  })
+
+  it('checks the secret file before changing anything, so a refusal loses no secret', async () => {
+    const fx = await oauthApp()
+    const client = await fx.client()
+    const taken = join(tempDir('oauth-taken-'), 'x.txt')
+    writeFileSync(taken, 'keep')
+    const before = (await fx.rows('oauth_clients')).length
+    await expect(
+      command(fx, 'oauth:client:create').run(
+        ctx({ args: { name: 'I' }, flags: { 'secret-file': taken } }),
+      ),
+    ).rejects.toThrow(/new file/)
+    expect((await fx.rows('oauth_clients')).length).toBe(before)
+    await expect(
+      command(fx, 'oauth:client:secret').run(
+        ctx({ args: { client: client.id }, flags: { 'keep-old': '0', 'secret-file': taken } }),
+      ),
+    ).rejects.toThrow(/new file/)
+    // The old secret still works: nothing was rotated.
+    expect(
+      (
+        await fx.post(
+          '/oauth/token',
+          { grant_type: 'client_credentials' },
+          { basic: [client.id, client.secret] },
+        )
+      ).status,
+    ).toBe(200)
+    expect(readFileSync(taken, 'utf8')).toBe('keep')
+    // A service failure after the file was prepared removes the empty file.
+    const fresh = join(tempDir('oauth-fresh-'), 'x.txt')
+    await expect(
+      command(fx, 'oauth:client:secret').run(
+        ctx({ args: { client: 'svc_0000000000000000000000' }, flags: { 'secret-file': fresh } }),
+      ),
+    ).rejects.toThrow()
+    expect(existsSync(fresh)).toBe(false)
   })
 
   it('lists clients without secrets, rotates and revokes', async () => {
@@ -321,6 +392,18 @@ describe('commands', () => {
     await expect(
       create.run(ctx({ args: { name: 'x' }, flags: { role: ['bad role'] } })),
     ).rejects.toThrow(/role/)
+    // A tenant client gets no roles until tenant-role checks have a framework contract.
+    await expect(
+      create.run(
+        ctx({
+          args: { name: 'x' },
+          flags: { scope: ['invoices:read'], tenant: 'team-a', role: ['super-admin'] },
+        }),
+      ),
+    ).rejects.toThrow(/tenant client/)
+    // Names with terminal escapes or bidirectional overrides are refused.
+    for (const name of ['a\u009b31m', 'evil\u202Egnp.exe'])
+      await expect(create.run(ctx({ args: { name } }))).rejects.toThrow(/name/)
     await expect(
       create.run(ctx({ args: { name: 'x' }, flags: { 'secret-days': 'soon' } })),
     ).rejects.toThrow(/whole number/)

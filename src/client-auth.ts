@@ -94,7 +94,8 @@ export async function authenticateClient(
     throw failed('malformed credentials')
   }
   const client = await deps.clients.find(clientId)
-  const secrets = client === undefined ? [] : await deps.clients.activeSecrets(clientId, deps.now)
+  // Always queried, so an unknown client takes the same path (and time) as a known one.
+  const secrets = await deps.clients.activeSecrets(clientId, deps.now)
   const matched = compareSlots(deps.digests, secret, secrets)
   if (
     client === undefined ||

@@ -273,15 +273,13 @@ function int(value: unknown, name: string, fallback: number, min: number, max: n
 }
 
 /**
- * Does `text` contain an ASCII control character (U+0000 to U+001F, or U+007F)?
+ * Does `text` contain a control or format character (Unicode categories Cc and Cf: C0 and C1
+ * controls such as terminal escapes, bidirectional overrides, zero-width characters) or a line or
+ * paragraph separator? Such text can spoof what an operator or a user reads.
  *
  * @example
- * hasControlCharacter('a\nb') // true
+ * hasControlCharacter('a\u202Eb') // true
  */
 export function hasControlCharacter(text: string): boolean {
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i)
-    if (code < 0x20 || code === 0x7f) return true
-  }
-  return false
+  return /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text)
 }

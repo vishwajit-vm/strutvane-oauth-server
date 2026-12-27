@@ -22,6 +22,13 @@ Milestone A of hub RFC-0031 (branch `rfc/oauth-server`, 30442c3): client credent
 6. **`tenancyAudit` allow-list option** (RFC-0031 §9): the tables are `{ global: true, internal: true }`.
 7. **auth's header-trust fix** (`X-Tenant-Id` for service actors, RFC-0031 §4.4): required before the bearer hook can be switched on.
 8. **The role map's `wildcardExclude`** is not readable through a contract: the scope check uses `PROTECTED_RESOURCES` (auth's defaults plus this package's resources).
+9. **The role map's role `scope` (tenant vs platform)** is not readable through a contract: until it is, `oauth:client:create --tenant` refuses `--role` (RFC-0031 §5.2 "a tenant client may hold only tenant roles"). Needed before the bearer hook can be switched on.
+10. **Re-sealing signing keys on `APP_KEY` rotation** (RFC-0031 §7): not done yet. Signing keys stay readable while the old key is in `APP_PREVIOUS_KEYS`; once it leaves, the integrity check refuses them (fails closed: the token endpoint answers 500) until `oauth:keys:rotate --emergency`. Needs a framework hook on `key:rotate`.
+
+## Behaviour notes
+- Emergency rotation reaches other servers within the key cache (60 s); offline verifiers follow the JWKS `max-age` (300 s).
+- Scope rules (`scopeRefusal` in `src/scopes.ts`) apply at client creation, at issuance and at verification, so a change to the scope map narrows existing clients and tokens at once.
+- Failed client authentication is limited per (address, client id), with a 10x budget per address for failures that name no valid client.
 
 ## Milestone B (not in this branch)
 

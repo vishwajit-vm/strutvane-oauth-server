@@ -9,9 +9,11 @@ import {
   ceilingOf,
   checkScopeMap,
   clientCredentialsScopes,
+  effectiveScopes,
   PROTECTED_RESOURCES,
+  scopeRefusal,
 } from '../src/scopes.ts'
-import { issuerFrom, resolveSettings } from '../src/settings.ts'
+import { hasControlCharacter, issuerFrom, resolveSettings } from '../src/settings.ts'
 import { SCOPES } from './helpers/app.ts'
 
 const reason = (work: () => unknown): string => {
@@ -107,18 +109,76 @@ describe('scope map', () => {
   })
 
   it('narrows client credentials to the allow-list and the map', () => {
-    expect(clientCredentialsScopes([], ['invoices:read', 'gone'], settings.scopes)).toEqual([
-      'invoices:read',
-    ])
+    const tenantHolder = { platform: false, tenancy: true }
     expect(
-      reason(() => clientCredentialsScopes(['gone'], ['invoices:read', 'gone'], settings.scopes)),
+      clientCredentialsScopes([], ['invoices:read', 'gone'], settings.scopes, tenantHolder),
+    ).toEqual(['invoices:read'])
+    expect(
+      reason(() =>
+        clientCredentialsScopes(['gone'], ['invoices:read', 'gone'], settings.scopes, tenantHolder),
+      ),
     ).toBe('oauth_invalid_scope')
-    expect(reason(() => clientCredentialsScopes(['openid'], ['openid'], settings.scopes))).toBe(
-      'oauth_invalid_scope',
-    )
+    expect(
+      reason(() => clientCredentialsScopes(['openid'], ['openid'], settings.scopes, tenantHolder)),
+    ).toBe('oauth_invalid_scope')
     expect(
       ceilingOf(['invoices:read', 'invoices:read', 'missing', 'openid'], settings.scopes),
     ).toEqual(['invoice.viewAny', 'invoice.view'])
     expect(ceilingOf(['__proto__'], settings.scopes)).toEqual([])
+  })
+
+  it('applies the holder rules again at issuance and verification, so map changes apply at once', () => {
+    const map = resolveSettings({
+      scopes: {
+        'reports:read': { permissions: ['report.view'], description: 'r', platform: true },
+        'invoices:read': { permissions: ['invoice.view'], description: 'i' },
+        'admin:users': { permissions: ['user.viewAny'], description: 'a', operatorOnly: true },
+      },
+    }).scopes
+    const tenantClient = { platform: false, tenancy: true }
+    const platformClient = { platform: true, tenancy: true }
+    expect(scopeRefusal('admin:users', map, tenantClient)).toMatch(/operatorOnly/)
+    expect(scopeRefusal('admin:users', map, platformClient)).toBeUndefined()
+    expect(scopeRefusal('invoices:read', map, platformClient)).toMatch(/platform/)
+    expect(scopeRefusal('invoices:read', map, { platform: true, tenancy: false })).toBeUndefined()
+    expect(scopeRefusal('openid', map, platformClient)).toMatch(/user/)
+    expect(scopeRefusal('missing', map, platformClient)).toMatch(/not in/)
+    // A tenant client that was given a scope before it became operatorOnly can't get it now.
+    expect(
+      clientCredentialsScopes([], ['invoices:read', 'admin:users'], map, tenantClient),
+    ).toEqual(['invoices:read'])
+    expect(
+      reason(() => clientCredentialsScopes(['admin:users'], ['admin:users'], map, tenantClient)),
+    ).toBe('oauth_invalid_scope')
+    // Existing tokens narrow too: the carried scopes meet the grant, the client and the map.
+    expect(
+      effectiveScopes(
+        ['invoices:read', 'admin:users', 'reports:read'],
+        [
+          ['invoices:read', 'admin:users', 'reports:read'],
+          ['invoices:read', 'admin:users'],
+        ],
+        map,
+        tenantClient,
+      ),
+    ).toEqual(['invoices:read'])
+  })
+})
+
+describe('hasControlCharacter', () => {
+  it('refuses C0 and C1 controls, bidirectional overrides and zero-width characters', () => {
+    for (const bad of [
+      'a\u0000',
+      'a\u001b[31m',
+      'a\u007f',
+      'a\u009b',
+      'a\u202eb',
+      'a\u200bb',
+      'a\u2028b',
+      '\ufeff',
+    ])
+      expect(hasControlCharacter(bad)).toBe(true)
+    for (const good of ['Billing sync', 'Zahlungen – Ü', '請求', 'a b'])
+      expect(hasControlCharacter(good)).toBe(false)
   })
 })
