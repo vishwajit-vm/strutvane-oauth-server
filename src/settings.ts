@@ -89,13 +89,18 @@ export interface OAuthServerSettings {
 
 const TOP_KEYS = ['enabled', 'audience', 'ttl', 'keys', 'scopes', 'rateLimits', 'messages']
 
-const RATE_DEFAULTS: RateLimitSettings = { token: 60, tokenFailures: 20, revoke: 60, introspect: 600 }
+const RATE_DEFAULTS: RateLimitSettings = {
+  token: 60,
+  tokenFailures: 20,
+  revoke: 60,
+  introspect: 600,
+}
 
 /** A scope name: printable, no spaces or quotes (RFC 6749 §3.3 scope-token, narrowed). */
-export const SCOPE_NAME = /^[A-Za-z][A-Za-z0-9:._/-]{0,63}$/
+export const SCOPE_NAME: RegExp = /^[A-Za-z][A-Za-z0-9:._/-]{0,63}$/
 
 /** A permission pattern: `resource.action` or `resource.*` (the role map's syntax). */
-export const PERMISSION = /^[a-z][A-Za-z0-9]{0,63}\.(\*|[a-z][A-Za-z0-9-]{0,63})$/
+export const PERMISSION: RegExp = /^[a-z][A-Za-z0-9]{0,63}\.(\*|[a-z][A-Za-z0-9-]{0,63})$/
 
 /**
  * Validate `config/oauth-server.ts` (or nothing, for the defaults).
@@ -149,13 +154,20 @@ export function issuerFrom(appUrl: string | undefined, environment: string): str
   if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '')
     throw configError('APP_URL must not carry credentials, a query or a fragment')
   if (url.pathname !== '/' && url.pathname !== '')
-    throw configError('APP_URL must be an origin without a path while the OAuth server is installed (RFC-0031 §3.2)')
+    throw configError(
+      'APP_URL must be an origin without a path while the OAuth server is installed (RFC-0031 §3.2)',
+    )
   return url.origin
 }
 
 function resolveAudience(value: unknown): string | undefined {
   if (value === undefined || value === null || value === '') return undefined
-  if (typeof value !== 'string' || value.length > 512 || /[\s\u0000-\u001f\u007f]/.test(value))
+  if (
+    typeof value !== 'string' ||
+    value.length > 512 ||
+    /\s/.test(value) ||
+    hasControlCharacter(value)
+  )
     throw configError('audience must be a resource identifier such as https://api.example.com')
   return value
 }
@@ -165,11 +177,19 @@ function resolveScopes(value: unknown): Readonly<Record<string, ScopeSettings>> 
   const out = Object.create(null) as Record<string, ScopeSettings>
   for (const [name, entry] of Object.entries(raw)) {
     if (!SCOPE_NAME.test(name))
-      throw configError(`scopes: "${name.slice(0, 64)}" is not a valid scope name (letters, digits, : . _ / -)`)
+      throw configError(
+        `scopes: "${name.slice(0, 64)}" is not a valid scope name (letters, digits, : . _ / -)`,
+      )
     if ((OIDC_SCOPES as readonly string[]).includes(name))
-      throw configError(`scopes: "${name}" is an OpenID Connect scope and is built in; leave it out`)
+      throw configError(
+        `scopes: "${name}" is an OpenID Connect scope and is built in; leave it out`,
+      )
     const scope = record(entry, `scopes.${name}`)
-    unknownKeys(scope, ['permissions', 'description', 'platform', 'operatorOnly'], `scopes.${name}.`)
+    unknownKeys(
+      scope,
+      ['permissions', 'description', 'platform', 'operatorOnly'],
+      `scopes.${name}.`,
+    )
     const permissions = scope['permissions']
     if (
       !Array.isArray(permissions) ||
@@ -195,7 +215,9 @@ function resolveDescription(value: unknown, name: string): string {
       ? (value as { readonly key?: unknown }).key
       : value
   if (typeof key !== 'string' || key.length === 0 || key.length > 200)
-    throw configError(`scopes.${name}.description must be text (or { key }) of at most 200 characters`)
+    throw configError(
+      `scopes.${name}.description must be text (or { key }) of at most 200 characters`,
+    )
   return key
 }
 
@@ -204,7 +226,8 @@ function resolveLimits(value: unknown): RateLimitSettings {
   const keys = Object.keys(RATE_DEFAULTS) as (keyof RateLimitSettings)[]
   unknownKeys(raw, keys, 'rateLimits.')
   const out = { ...RATE_DEFAULTS } as Record<keyof RateLimitSettings, number>
-  for (const key of keys) out[key] = int(raw[key], `rateLimits.${key}`, RATE_DEFAULTS[key], 1, 100_000)
+  for (const key of keys)
+    out[key] = int(raw[key], `rateLimits.${key}`, RATE_DEFAULTS[key], 1, 100_000)
   return out
 }
 
@@ -227,7 +250,11 @@ function record(value: unknown, name: string): Readonly<Record<string, unknown>>
   return value as Readonly<Record<string, unknown>>
 }
 
-function unknownKeys(raw: Readonly<Record<string, unknown>>, allowed: readonly string[], prefix: string): void {
+function unknownKeys(
+  raw: Readonly<Record<string, unknown>>,
+  allowed: readonly string[],
+  prefix: string,
+): void {
   for (const key of Object.keys(raw))
     if (!allowed.includes(key)) throw configError(`unknown setting ${prefix}${key.slice(0, 64)}`)
 }
@@ -243,4 +270,18 @@ function int(value: unknown, name: string, fallback: number, min: number, max: n
   if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max)
     throw configError(`${name} must be a whole number from ${min} to ${max}`)
   return value
+}
+
+/**
+ * Does `text` contain an ASCII control character (U+0000 to U+001F, or U+007F)?
+ *
+ * @example
+ * hasControlCharacter('a\nb') // true
+ */
+export function hasControlCharacter(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f) return true
+  }
+  return false
 }

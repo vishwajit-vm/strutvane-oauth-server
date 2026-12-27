@@ -32,7 +32,10 @@ export const BASE_HEADERS: Readonly<Record<string, string>> = Object.freeze({
  * inertJson({ a: '<b>' }) // '{"a":"\\u003cb\\u003e"}'
  */
 export function inertJson(value: unknown): string {
-  return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
 }
 
 /**
@@ -41,7 +44,11 @@ export function inertJson(value: unknown): string {
  * @example
  * json(200, { active: false })
  */
-export function json(status: number, value: unknown, extra: Readonly<Record<string, string>> = {}): Response {
+export function json(
+  status: number,
+  value: unknown,
+  extra: Readonly<Record<string, string>> = {},
+): Response {
   return new Response(inertJson(value), { status, headers: { ...BASE_HEADERS, ...extra } })
 }
 
@@ -113,9 +120,15 @@ export function oauthErrorResponse(
  * @example
  * methodNotAllowed('GET', ['POST'], catalog)
  */
-export function methodNotAllowed(method: string, allowed: readonly string[], catalog: MessageCatalog): Response {
+export function methodNotAllowed(
+  method: string,
+  allowed: readonly string[],
+  catalog: MessageCatalog,
+): Response {
   const response = oauthErrorResponse(
-    new OAuthError('oauth_method_not_allowed', { params: { method: /^[A-Z]{1,10}$/.test(method) ? method : '?' } }),
+    new OAuthError('oauth_method_not_allowed', {
+      params: { method: /^[A-Z]{1,10}$/.test(method) ? method : '?' },
+    }),
     catalog,
   )
   response.headers.set('allow', allowed.join(', '))

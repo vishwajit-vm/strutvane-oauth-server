@@ -82,7 +82,9 @@ export class KeyAdmin {
    * @example
    * await admin.rotate({ emergency: true })
    */
-  async rotate(options: { readonly emergency?: boolean; readonly ifDue?: boolean } = {}): Promise<RotationResult> {
+  async rotate(
+    options: { readonly emergency?: boolean; readonly ifDue?: boolean } = {},
+  ): Promise<RotationResult> {
     const { store, ring, sealer, audit, now: clock } = this.#deps
     const now = clock()
     const alg = ACCESS_TOKEN_ALG
@@ -91,7 +93,11 @@ export class KeyAdmin {
     const waiting = rows.some((row) => row.activatedAt > now)
     if (options.emergency !== true) {
       if (waiting) return skipped()
-      if (options.ifDue === true && current !== undefined && now - current.activatedAt < this.#deps.rotationDays * 86_400_000)
+      if (
+        options.ifDue === true &&
+        current !== undefined &&
+        now - current.activatedAt < this.#deps.rotationDays * 86_400_000
+      )
         return skipped()
     }
     const fresh = await generateKey(alg, sealer)
@@ -111,7 +117,8 @@ export class KeyAdmin {
     const dropped = options.emergency === true ? await store.dropAllExcept(alg, fresh.kid) : 0
     await store.refreshStates(alg, now)
     ring.invalidate()
-    if (options.emergency === true) await audit.emit('oauth.key.emergency_rotated', { kid: fresh.kid, alg, dropped })
+    if (options.emergency === true)
+      await audit.emit('oauth.key.emergency_rotated', { kid: fresh.kid, alg, dropped })
     else await audit.emit('oauth.key.rotated', { kid: fresh.kid, alg, activatesAt: activatedAt })
     return { kid: fresh.kid, activatesAt: activatedAt, outcome: 'created', dropped }
   }

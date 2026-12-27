@@ -49,10 +49,13 @@ export interface Form {
  */
 export async function readForm(request: Request): Promise<Form> {
   const essence = (request.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase()
-  if (essence !== 'application/x-www-form-urlencoded') throw new OAuthError('oauth_unsupported_media_type')
-  const tooLarge = (): OAuthError => new OAuthError('oauth_payload_too_large', { params: { max: MAX_BODY_BYTES } })
+  if (essence !== 'application/x-www-form-urlencoded')
+    throw new OAuthError('oauth_unsupported_media_type')
+  const tooLarge = (): OAuthError =>
+    new OAuthError('oauth_payload_too_large', { params: { max: MAX_BODY_BYTES } })
   const declared = request.headers.get('content-length')
-  if (declared !== null && (!/^\d{1,15}$/.test(declared) || Number(declared) > MAX_BODY_BYTES)) throw tooLarge()
+  if (declared !== null && (!/^\d{1,15}$/.test(declared) || Number(declared) > MAX_BODY_BYTES))
+    throw tooLarge()
   const bytes = await readCapped(request, MAX_BODY_BYTES, tooLarge)
   let text: string
   try {
@@ -82,7 +85,8 @@ export function parseForm(text: string): Form {
       const value = decode(eq === -1 ? '' : pair.slice(eq + 1))
       if (!NAME.test(name)) throw new OAuthError('oauth_malformed_request')
       if (values.has(name)) throw new OAuthError('oauth_duplicate_parameter', { params: { name } })
-      if (value.length > MAX_VALUE_LENGTH) throw new OAuthError('oauth_invalid_parameter', { params: { name } })
+      if (value.length > MAX_VALUE_LENGTH)
+        throw new OAuthError('oauth_invalid_parameter', { params: { name } })
       values.set(name, value)
     }
   }
@@ -101,7 +105,11 @@ function decode(part: string): string {
   }
 }
 
-async function readCapped(request: Request, max: number, tooLarge: () => OAuthError): Promise<Uint8Array> {
+async function readCapped(
+  request: Request,
+  max: number,
+  tooLarge: () => OAuthError,
+): Promise<Uint8Array> {
   if (request.body === null) return new Uint8Array()
   const reader = request.body.getReader()
   const chunks: Uint8Array[] = []

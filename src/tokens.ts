@@ -70,7 +70,9 @@ export interface VerifiedAccessToken {
  * @example
  * app.make(OAuthServerToken)
  */
-export const OAuthServerToken: Token<OAuthServer> = token<OAuthServer>('strutvane.oauth-server.service')
+export const OAuthServerToken: Token<OAuthServer> = token<OAuthServer>(
+  'strutvane.oauth-server.service',
+)
 
 /**
  * The app-facing view of a verified token.

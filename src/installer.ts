@@ -18,8 +18,16 @@ import type { DevkitInstallContext, DevkitInstaller } from '@strutvane/framework
 import { CSRF_EXEMPT_PATHS } from './http/discovery.ts'
 import { CONFIG_PATH, CONFIG_SOURCE, MIGRATION_PATH, migrationSource } from './install/stubs.ts'
 
-const ENV_KEYS = ['OAUTH_SERVER_ENABLED', 'OAUTH_SERVER_AUDIENCE', 'OAUTH_SERVER_ACCESS_TOKEN_TTL', 'OAUTH_SERVER_KEY_ROTATION_DAYS'] as const
-const PROVIDER = { specifier: '@strutvane/oauth-server/provider', name: 'OAuthServerServiceProvider' }
+const ENV_KEYS = [
+  'OAUTH_SERVER_ENABLED',
+  'OAUTH_SERVER_AUDIENCE',
+  'OAUTH_SERVER_ACCESS_TOKEN_TTL',
+  'OAUTH_SERVER_KEY_ROTATION_DAYS',
+] as const
+const PROVIDER = {
+  specifier: '@strutvane/oauth-server/provider',
+  name: 'OAuthServerServiceProvider',
+}
 const CONFIG = { specifier: './oauth-server.ts', name: 'oauthServer' }
 
 /**
@@ -35,18 +43,38 @@ export const installer: DevkitInstaller = {
     await writeOnce(ctx, CONFIG_PATH, CONFIG_SOURCE)
     await writeOnce(ctx, MIGRATION_PATH, migrationSource())
     await ctx.env.add('OAuth server (@strutvane/oauth-server)', [
-      { key: 'OAUTH_SERVER_ENABLED', value: 'true', comment: 'Serve the OAuth endpoints (/oauth/token, /oauth/jwks, discovery)' },
-      { key: 'OAUTH_SERVER_AUDIENCE', value: '', comment: "The access tokens' aud claim; empty: the APP_URL origin" },
-      { key: 'OAUTH_SERVER_ACCESS_TOKEN_TTL', value: '600', comment: 'Access-token lifetime in seconds (at most 3600)' },
-      { key: 'OAUTH_SERVER_KEY_ROTATION_DAYS', value: '90', comment: 'Rotate the signing key after this many days' },
+      {
+        key: 'OAUTH_SERVER_ENABLED',
+        value: 'true',
+        comment: 'Serve the OAuth endpoints (/oauth/token, /oauth/jwks, discovery)',
+      },
+      {
+        key: 'OAUTH_SERVER_AUDIENCE',
+        value: '',
+        comment: "The access tokens' aud claim; empty: the APP_URL origin",
+      },
+      {
+        key: 'OAUTH_SERVER_ACCESS_TOKEN_TTL',
+        value: '600',
+        comment: 'Access-token lifetime in seconds (at most 3600)',
+      },
+      {
+        key: 'OAUTH_SERVER_KEY_ROTATION_DAYS',
+        value: '90',
+        comment: 'Rotate the signing key after this many days',
+      },
     ])
     await ctx.app.addProvider(PROVIDER)
     await ctx.app.addConfig(CONFIG)
-    ctx.log.info('Next: run `node strut migrate`, then `node strut oauth:keys:rotate` to make the first signing key.')
+    ctx.log.info(
+      'Next: run `node strut migrate`, then `node strut oauth:keys:rotate` to make the first signing key.',
+    )
     ctx.log.info(
       `Add the OAuth endpoints to csrf.except in config/session.ts: ${CSRF_EXEMPT_PATHS.map((path) => `'${path}'`).join(', ')}. They authenticate clients, never cookies.`,
     )
-    ctx.log.info('Declare your API scopes in config/oauth-server.ts, then create a client with `node strut oauth:client:create`.')
+    ctx.log.info(
+      'Declare your API scopes in config/oauth-server.ts, then create a client with `node strut oauth:client:create`.',
+    )
   },
   async uninstall(ctx: DevkitInstallContext): Promise<void> {
     await ctx.app.removeProvider(PROVIDER)

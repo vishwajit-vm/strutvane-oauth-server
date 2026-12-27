@@ -92,7 +92,9 @@ export class ClientStore {
    */
   async create(
     client: NewClient,
-    secret: (Digest & { readonly hint: string; readonly expiresAt: number | undefined }) | undefined,
+    secret:
+      | (Digest & { readonly hint: string; readonly expiresAt: number | undefined })
+      | undefined,
   ): Promise<void> {
     await this.#db.transaction(async () => {
       await this.#db.run(

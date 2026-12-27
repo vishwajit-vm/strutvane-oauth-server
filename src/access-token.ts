@@ -140,7 +140,10 @@ export async function verifyAccessToken(
     options.onReject?.(reason)
     return null
   }
-  if (token.length > MAX_TOKEN_LENGTH || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))
+  if (
+    token.length > MAX_TOKEN_LENGTH ||
+    !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)
+  )
     return reject('malformed')
   let header: Readonly<Record<string, unknown>>
   try {
@@ -149,7 +152,8 @@ export async function verifyAccessToken(
     return reject('malformed')
   }
   if (!isAccessTokenTyp(header['typ'])) return reject('wrong_type')
-  if (REMOTE_KEY_HEADERS.some((name) => Object.hasOwn(header, name))) return reject('remote_key_header')
+  if (REMOTE_KEY_HEADERS.some((name) => Object.hasOwn(header, name)))
+    return reject('remote_key_header')
   const kid = header['kid']
   if (typeof kid !== 'string' || kid.length > 128) return reject('unknown_key')
   const key = await options.ring.find(kid, options.now)
@@ -185,7 +189,10 @@ export function isAccessTokenTyp(typ: unknown): boolean {
   return lower === ACCESS_TOKEN_TYP || lower === `application/${ACCESS_TOKEN_TYP}`
 }
 
-function claimsOf(payload: Readonly<Record<string, unknown>>, audience: string): AccessTokenClaims | undefined {
+function claimsOf(
+  payload: Readonly<Record<string, unknown>>,
+  audience: string,
+): AccessTokenClaims | undefined {
   const { iss, sub, aud, client_id, scope, iat, nbf, exp, jti, gid, tenant } = payload
   const audOk = aud === audience || (Array.isArray(aud) && aud.length === 1 && aud[0] === audience)
   if (

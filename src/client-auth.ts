@@ -19,7 +19,12 @@ import { isClientId, isClientSecret } from './credentials.ts'
 import type { Digests } from './digest.ts'
 import { OAuthError } from './errors.ts'
 import type { Form } from './http/form.ts'
-import { type ClientRecord, type ClientStore, MAX_ACTIVE_SECRETS, type SecretRecord } from './store/clients.ts'
+import {
+  type ClientRecord,
+  type ClientStore,
+  MAX_ACTIVE_SECRETS,
+  type SecretRecord,
+} from './store/clients.ts'
 
 /**
  * The credentials a request presented, before checking them.
@@ -53,7 +58,8 @@ export function presentedCredentials(request: Request, form: Form): PresentedCre
   if (bodySecret !== undefined) throw new OAuthError('oauth_client_auth_ambiguous')
   const decoded = Buffer.from(match[1], 'base64').toString('utf8')
   const colon = decoded.indexOf(':')
-  if (colon === -1) throw new OAuthError('oauth_client_auth_failed', { message: 'malformed Basic header' })
+  if (colon === -1)
+    throw new OAuthError('oauth_client_auth_failed', { message: 'malformed Basic header' })
   let clientId: string
   let secret: string
   try {
@@ -79,7 +85,8 @@ export async function authenticateClient(
   presented: PresentedCredentials,
   deps: { readonly clients: ClientStore; readonly digests: Digests; readonly now: number },
 ): Promise<ClientRecord> {
-  const failed = (why: string): OAuthError => new OAuthError('oauth_client_auth_failed', { message: why })
+  const failed = (why: string): OAuthError =>
+    new OAuthError('oauth_client_auth_failed', { message: why })
   const { clientId, secret } = presented
   if (clientId === undefined || secret === undefined) throw failed('missing credentials')
   if (!isClientId(clientId) || !isClientSecret(secret)) {
@@ -89,9 +96,15 @@ export async function authenticateClient(
   const client = await deps.clients.find(clientId)
   const secrets = client === undefined ? [] : await deps.clients.activeSecrets(clientId, deps.now)
   const matched = compareSlots(deps.digests, secret, secrets)
-  if (client === undefined || matched === undefined || client.revokedAt !== undefined || client.type !== 'confidential')
+  if (
+    client === undefined ||
+    matched === undefined ||
+    client.revokedAt !== undefined ||
+    client.type !== 'confidential'
+  )
     throw failed('authentication failed')
-  if (deps.digests.isStale(matched)) await deps.clients.redigest(matched.id, deps.digests.make(secret))
+  if (deps.digests.isStale(matched))
+    await deps.clients.redigest(matched.id, deps.digests.make(secret))
   return client
 }
 
@@ -100,11 +113,16 @@ export async function authenticateClient(
  * all of them, so the time taken doesn't depend on how many secrets the client has or which one
  * matched.
  */
-function compareSlots(digests: Digests, secret: string, secrets: readonly SecretRecord[]): SecretRecord | undefined {
+function compareSlots(
+  digests: Digests,
+  secret: string,
+  secrets: readonly SecretRecord[],
+): SecretRecord | undefined {
   let matched: SecretRecord | undefined
   for (let i = 0; i < MAX_ACTIVE_SECRETS; i++) {
     const candidate = secrets[i]
-    if (digests.matches(secret, candidate) && candidate !== undefined && matched === undefined) matched = candidate
+    if (digests.matches(secret, candidate) && candidate !== undefined && matched === undefined)
+      matched = candidate
   }
   return matched
 }

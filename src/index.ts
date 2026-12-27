@@ -14,8 +14,12 @@
  * @module
  */
 export { ACCESS_TOKEN_TYP, type AccessTokenClaims, isAccessTokenTyp } from './access-token.ts'
-export { CLIENT_ID_PREFIX, CLIENT_SECRET_PREFIX, isClientId, isClientSecret } from './credentials.ts'
-export { OAUTH_EVENTS, type OAuthEvent, type OAuthEventPayload } from './events.ts'
+export {
+  CLIENT_ID_PREFIX,
+  CLIENT_SECRET_PREFIX,
+  isClientId,
+  isClientSecret,
+} from './credentials.ts'
 export {
   isOAuthError,
   OAUTH_REASONS,
@@ -23,6 +27,7 @@ export {
   type OAuthErrorCode,
   type OAuthReason,
 } from './errors.ts'
+export { OAUTH_EVENTS, type OAuthEvent, type OAuthEventPayload } from './events.ts'
 export { CSRF_EXEMPT_PATHS, PATHS } from './http/discovery.ts'
 export { type MessageCatalog, OAUTH_MESSAGES_EN } from './messages.ts'
 export { ceilingOf, PROTECTED_RESOURCES } from './scopes.ts'

@@ -50,17 +50,22 @@ export interface KeyIdentity {
  * const sealer = encrypterSealer(() => app.make(EncrypterToken))
  */
 export function encrypterSealer(encrypter: () => Encrypter): KeySealer {
-  const purpose = (identity: KeyIdentity): string => `${SEAL_PURPOSE}:${identity.alg}:${identity.kid}`
+  const purpose = (identity: KeyIdentity): string =>
+    `${SEAL_PURPOSE}:${identity.alg}:${identity.kid}`
   return {
-    seal: (plaintext, identity) => encrypter().encryptString(plaintext, { purpose: purpose(identity) }),
+    seal: (plaintext, identity) =>
+      encrypter().encryptString(plaintext, { purpose: purpose(identity) }),
     open(sealed, identity) {
       try {
         return encrypter().decryptString(sealed, { purpose: purpose(identity) })
       } catch {
-        throw Object.assign(new Error(`The sealed private key of ${identity.kid.slice(0, 64)} does not open.`), {
-          name: 'OAuthKeySealBroken',
-          code: 'oauth_signing_key_invalid',
-        })
+        throw Object.assign(
+          new Error(`The sealed private key of ${identity.kid.slice(0, 64)} does not open.`),
+          {
+            name: 'OAuthKeySealBroken',
+            code: 'oauth_signing_key_invalid',
+          },
+        )
       }
     },
   }

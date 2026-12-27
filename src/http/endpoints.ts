@@ -18,13 +18,14 @@
  *
  * @module
  */
-import type { HttpRequestHookPayload } from '@strutvane/framework/http'
+
 import type { Logger } from '@strutvane/framework/contracts'
+import type { HttpRequestHookPayload } from '@strutvane/framework/http'
 import { authenticateClient, presentedCredentials } from '../client-auth.ts'
 import { isClientId } from '../credentials.ts'
 import type { Digests } from '../digest.ts'
-import type { OAuthAudit } from '../events.ts'
 import { errorFields, isOAuthError, OAuthError } from '../errors.ts'
+import type { OAuthAudit } from '../events.ts'
 import type { KeyRing } from '../keys/key-ring.ts'
 import type { LimitKind, OAuthLimiter } from '../limiter.ts'
 import type { MessageCatalog } from '../messages.ts'
@@ -66,8 +67,13 @@ type ClientHandler = (client: ClientRecord, form: Form) => Promise<Response>
  */
 export function createEndpoints(
   deps: EndpointDeps,
-): (payload: HttpRequestHookPayload, control?: HookStop) => Promise<HttpRequestHookPayload | undefined> {
-  const posts: Readonly<Record<string, { readonly limit: LimitKind; readonly handle: ClientHandler }>> = {
+): (
+  payload: HttpRequestHookPayload,
+  control?: HookStop,
+) => Promise<HttpRequestHookPayload | undefined> {
+  const posts: Readonly<
+    Record<string, { readonly limit: LimitKind; readonly handle: ClientHandler }>
+  > = {
     [PATHS.token]: { limit: 'token', handle: (client, form) => token(deps, client, form) },
     [PATHS.revoke]: {
       limit: 'revoke',
@@ -114,7 +120,8 @@ export function createEndpoints(
     } catch (error) {
       response = failure(deps, error, basicChallenge)
     }
-    if (request.method === 'HEAD') response = new Response(null, { status: response.status, headers: response.headers })
+    if (request.method === 'HEAD')
+      response = new Response(null, { status: response.status, headers: response.headers })
     // Answered: later handlers (auth's identity, its tenant check) must not run or answer instead.
     control?.stop()
     return { ...payload, response }
@@ -159,13 +166,15 @@ async function token(deps: EndpointDeps, client: ClientRecord, form: Form): Prom
 
 function required(form: Form, name: string): string {
   const value = form.get(name)
-  if (value === undefined || value === '') throw new OAuthError('oauth_missing_parameter', { params: { name } })
+  if (value === undefined || value === '')
+    throw new OAuthError('oauth_missing_parameter', { params: { name } })
   return value
 }
 
 function failure(deps: EndpointDeps, error: unknown, basicChallenge: boolean): Response {
   if (isOAuthError(error)) {
-    if (error.status >= 500) deps.logger().error('oauth-server: a protocol request failed', errorFields(error))
+    if (error.status >= 500)
+      deps.logger().error('oauth-server: a protocol request failed', errorFields(error))
     return oauthErrorResponse(error, deps.catalog, { basicChallenge })
   }
   deps.logger().error('oauth-server: a protocol request failed unexpectedly', errorFields(error))

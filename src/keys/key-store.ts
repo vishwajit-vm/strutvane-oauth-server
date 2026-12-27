@@ -49,7 +49,10 @@ const K = 'oauth_signing_keys'
  * @example
  * const signing = signingKeyAt(rows, now)
  */
-export function signingKeyAt<T extends Pick<KeyRow, 'activatedAt' | 'retiredAt'>>(rows: readonly T[], now: number): T | undefined {
+export function signingKeyAt<T extends Pick<KeyRow, 'activatedAt' | 'retiredAt'>>(
+  rows: readonly T[],
+  now: number,
+): T | undefined {
   let best: T | undefined
   for (const row of rows)
     if (row.activatedAt <= now && (row.retiredAt === undefined || row.retiredAt > now))
@@ -63,7 +66,11 @@ export function signingKeyAt<T extends Pick<KeyRow, 'activatedAt' | 'retiredAt'>
  * @example
  * rows.filter((row) => isVerifiable(row, now, maxLifetimeMs))
  */
-export function isVerifiable(row: Pick<KeyRow, 'retiredAt'>, now: number, maxLifetimeMs: number): boolean {
+export function isVerifiable(
+  row: Pick<KeyRow, 'retiredAt'>,
+  now: number,
+  maxLifetimeMs: number,
+): boolean {
   return row.retiredAt === undefined || row.retiredAt + maxLifetimeMs + LEEWAY_MS > now
 }
 

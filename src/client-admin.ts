@@ -13,11 +13,12 @@
  *
  * @module
  */
-import { newClientId, newClientSecret, newId, secretHint } from './credentials.ts'
+import { uuidv7 } from '@strutvane/framework/core'
+import { newClientId, newClientSecret, secretHint } from './credentials.ts'
 import type { Digests } from './digest.ts'
-import type { OAuthAudit } from './events.ts'
 import { OAuthError } from './errors.ts'
-import { OIDC_SCOPES, type OAuthServerSettings } from './settings.ts'
+import type { OAuthAudit } from './events.ts'
+import { hasControlCharacter, type OAuthServerSettings, OIDC_SCOPES } from './settings.ts'
 import { type ClientRecord, type ClientStore, MAX_ACTIVE_SECRETS } from './store/clients.ts'
 import type { GrantStore } from './store/grants.ts'
 
@@ -94,7 +95,7 @@ export class ClientAdmin {
    */
   async create(input: NewClientInput): Promise<CreatedClient> {
     const name = input.name.trim()
-    if (name === '' || name.length > MAX_CLIENT_NAME || /[\u0000-\u001f\u007f]/.test(name))
+    if (name === '' || name.length > MAX_CLIENT_NAME || hasControlCharacter(name))
       throw invalid('name', `1 to ${MAX_CLIENT_NAME} printable characters`)
     if (input.ownerTenantId !== undefined && !TENANT_ID.test(input.ownerTenantId))
       throw invalid('tenant', 'a tenant id')
@@ -104,7 +105,7 @@ export class ClientAdmin {
     const now = this.#deps.now()
     const secret = newClientSecret()
     const client: ClientRecord = {
-      id: newId(),
+      id: uuidv7(),
       clientId: newClientId(),
       name,
       type: 'confidential',
@@ -148,18 +149,28 @@ export class ClientAdmin {
     const client = await this.#active(clientId)
     const now = this.#deps.now()
     const keep = options.keepOldHours ?? 24
-    if (!Number.isInteger(keep) || keep < 0 || keep > 720) throw invalid('keep-old', 'whole hours from 0 to 720')
+    if (!Number.isInteger(keep) || keep < 0 || keep > 720)
+      throw invalid('keep-old', 'whole hours from 0 to 720')
     // At most MAX_ACTIVE_SECRETS at once: the new one, plus the newest old one while it fades out.
     await this.#deps.clients.expireSecrets(client.clientId, now + keep * 3_600_000, now)
     const active = await this.#deps.clients.activeSecrets(client.clientId, now)
-    if (active.length >= MAX_ACTIVE_SECRETS) await this.#deps.clients.expireSecrets(client.clientId, now, now)
+    if (active.length >= MAX_ACTIVE_SECRETS)
+      await this.#deps.clients.expireSecrets(client.clientId, now, now)
     const secret = newClientSecret()
     await this.#deps.clients.addSecret(
       client.clientId,
-      { ...this.#deps.digests.make(secret), hint: secretHint(secret), expiresAt: expiry(now, options.secretDays) },
+      {
+        ...this.#deps.digests.make(secret),
+        hint: secretHint(secret),
+        expiresAt: expiry(now, options.secretDays),
+      },
       now,
     )
-    await this.#deps.audit.emit('oauth.client.secret_rotated', { clientId: client.clientId, keepOldHours: keep }, client.ownerTenantId)
+    await this.#deps.audit.emit(
+      'oauth.client.secret_rotated',
+      { clientId: client.clientId, keepOldHours: keep },
+      client.ownerTenantId,
+    )
     return secret
   }
 
@@ -179,7 +190,12 @@ export class ClientAdmin {
     const grants = await this.#deps.grants.revokeForClient(clientId, 'client_revoked', now)
     await this.#deps.clients.expireSecrets(clientId, now, now)
     this.#deps.onRevoked()
-    if (revoked) await this.#deps.audit.emit('oauth.client.revoked', { clientId, grants }, client.ownerTenantId)
+    if (revoked)
+      await this.#deps.audit.emit(
+        'oauth.client.revoked',
+        { clientId, grants },
+        client.ownerTenantId,
+      )
     return revoked
   }
 
@@ -195,7 +211,8 @@ export class ClientAdmin {
 
   async #active(clientId: string): Promise<ClientRecord> {
     const client = await this.#deps.clients.find(clientId)
-    if (client === undefined || client.revokedAt !== undefined) throw invalid('client', 'an active client id')
+    if (client === undefined || client.revokedAt !== undefined)
+      throw invalid('client', 'an active client id')
     return client
   }
 
@@ -204,13 +221,22 @@ export class ClientAdmin {
     for (const name of scopes) {
       const scope = this.#deps.settings.scopes[name]
       if ((OIDC_SCOPES as readonly string[]).includes(name))
-        throw invalid('scope', `a scope from config/oauth-server.ts ("${name}" needs a user, and client credentials have none)`)
+        throw invalid(
+          'scope',
+          `a scope from config/oauth-server.ts ("${name}" needs a user, and client credentials have none)`,
+        )
       if (scope === undefined || !Object.hasOwn(this.#deps.settings.scopes, name))
-        throw invalid('scope', `a scope from config/oauth-server.ts ("${name.slice(0, 64)}" is not one)`)
+        throw invalid(
+          'scope',
+          `a scope from config/oauth-server.ts ("${name.slice(0, 64)}" is not one)`,
+        )
       if (scope.operatorOnly && !platform)
         throw invalid('scope', `a scope a tenant client may hold ("${name}" is operatorOnly)`)
       if (platform && this.#deps.tenancy && !scope.platform && !scope.operatorOnly)
-        throw invalid('scope', `a platform scope for a client without a tenant ("${name}" is not marked platform: true; pass --tenant for a tenant client)`)
+        throw invalid(
+          'scope',
+          `a platform scope for a client without a tenant ("${name}" is not marked platform: true; pass --tenant for a tenant client)`,
+        )
     }
   }
 }
@@ -224,6 +250,7 @@ function invalid(name: string, expected: string): OAuthError {
 
 function expiry(now: number, days: number | undefined): number | undefined {
   if (days === undefined) return undefined
-  if (!Number.isInteger(days) || days < 1 || days > 3_650) throw invalid('secret-days', 'whole days from 1 to 3650')
+  if (!Number.isInteger(days) || days < 1 || days > 3_650)
+    throw invalid('secret-days', 'whole days from 1 to 3650')
   return now + days * 86_400_000
 }

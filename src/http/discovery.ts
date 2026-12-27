@@ -15,20 +15,24 @@
 import type { OAuthServerSettings } from '../settings.ts'
 
 /** The paths this package answers. */
-export const PATHS = Object.freeze({
+export const PATHS = {
   token: '/oauth/token',
   revoke: '/oauth/revoke',
   introspect: '/oauth/introspect',
   jwks: '/oauth/jwks',
   oauthMetadata: '/.well-known/oauth-authorization-server',
   openidMetadata: '/.well-known/openid-configuration',
-})
+} as const
 
 /**
  * The paths to add to `config/session.ts` `csrf.except`: they authenticate clients, never cookies,
  * but the framework's CSRF check runs before the hook that answers them.
  */
-export const CSRF_EXEMPT_PATHS = [PATHS.token, PATHS.revoke, PATHS.introspect] as const
+export const CSRF_EXEMPT_PATHS: readonly string[] = Object.freeze([
+  PATHS.token,
+  PATHS.revoke,
+  PATHS.introspect,
+])
 
 const AUTH_METHODS = ['client_secret_basic', 'client_secret_post']
 
@@ -38,7 +42,10 @@ const AUTH_METHODS = ['client_secret_basic', 'client_secret_post']
  * @example
  * metadataDocument('https://app.example.com', settings)
  */
-export function metadataDocument(issuer: string, settings: OAuthServerSettings): Readonly<Record<string, unknown>> {
+export function metadataDocument(
+  issuer: string,
+  settings: OAuthServerSettings,
+): Readonly<Record<string, unknown>> {
   return {
     issuer,
     token_endpoint: `${issuer}${PATHS.token}`,

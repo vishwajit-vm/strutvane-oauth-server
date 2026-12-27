@@ -13,8 +13,8 @@ import {
   verifyAccessToken as verifyJwt,
 } from './access-token.ts'
 import { newId } from './credentials.ts'
-import type { OAuthAudit } from './events.ts'
 import { OAuthError } from './errors.ts'
+import type { OAuthAudit } from './events.ts'
 import type { KeyRing } from './keys/key-ring.ts'
 import { LEEWAY_MS } from './keys/key-store.ts'
 import { clientCredentialsScopes, parseScope } from './scopes.ts'
@@ -95,13 +95,22 @@ export class TokenService {
    * @example
    * const body = await tokens.clientCredentials(client, form.get('scope'))
    */
-  async clientCredentials(client: ClientRecord, scopeParam: string | undefined): Promise<TokenResponse> {
+  async clientCredentials(
+    client: ClientRecord,
+    scopeParam: string | undefined,
+  ): Promise<TokenResponse> {
     const { settings, grants, clients, now } = this.#deps
     if (!client.grantTypes.includes('client_credentials'))
       throw new OAuthError('oauth_grant_not_allowed', { params: { grant: 'client_credentials' } })
     const scopes = clientCredentialsScopes(parseScope(scopeParam), client.scopes, settings.scopes)
     const at = now()
-    const grant = await grants.clientCredentials(client.clientId, client.ownerTenantId, client.scopes, newId(), at)
+    const grant = await grants.clientCredentials(
+      client.clientId,
+      client.ownerTenantId,
+      client.scopes,
+      newId(),
+      at,
+    )
     const { token } = await signAccessToken(
       {
         sub: `${CLIENT_SUBJECT_PREFIX}${client.clientId}`,
@@ -110,11 +119,22 @@ export class TokenService {
         gid: grant.id,
         tenant: grant.boundTenantId,
       },
-      { ring: this.#deps.ring, issuer: this.#deps.issuer, audience: this.#deps.audience, ttlSeconds: settings.accessTokenTtl, now: at },
+      {
+        ring: this.#deps.ring,
+        issuer: this.#deps.issuer,
+        audience: this.#deps.audience,
+        ttlSeconds: settings.accessTokenTtl,
+        now: at,
+      },
     )
     await clients.touch(client.clientId, at)
     await grants.touch(grant.id, at)
-    return { access_token: token, token_type: 'Bearer', expires_in: settings.accessTokenTtl, scope: scopes.join(' ') }
+    return {
+      access_token: token,
+      token_type: 'Bearer',
+      expires_in: settings.accessTokenTtl,
+      scope: scopes.join(' '),
+    }
   }
 
   /**
@@ -133,7 +153,8 @@ export class TokenService {
     if (claims === null) return this.#rejected(reason)
     const client = await this.#grantCheck(claims)
     if (client === undefined) return this.#rejected('grant_revoked', claims.clientId)
-    if (await this.#deps.grants.isDenied(claims.jti)) return this.#rejected('token_revoked', claims.clientId)
+    if (await this.#deps.grants.isDenied(claims.jti))
+      return this.#rejected('token_revoked', claims.clientId)
     return { claims, client }
   }
 
@@ -161,7 +182,10 @@ export class TokenService {
    * @example
    * const answer = await tokens.introspect(client, form.get('token'))
    */
-  async introspect(client: ClientRecord, token: string): Promise<Readonly<Record<string, unknown>>> {
+  async introspect(
+    client: ClientRecord,
+    token: string,
+  ): Promise<Readonly<Record<string, unknown>>> {
     if (!client.introspect) throw new OAuthError('oauth_introspection_not_allowed')
     const verified = await this.verify(token)
     if (verified === null) return { active: false }

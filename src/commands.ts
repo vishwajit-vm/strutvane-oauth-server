@@ -25,9 +25,10 @@ import type { OAuthServer } from './tokens.ts'
 type Runner = <T>(work: () => Promise<T>) => Promise<T>
 
 /** The purge's age for revoked or expired rows (kept 30 days for the audit trail). */
-export const PURGE_AFTER_MS = 30 * 86_400_000
+export const PURGE_AFTER_MS: number = 30 * 86_400_000
 
-const ISO = (ms: number | undefined): string => (ms === undefined ? '-' : new Date(ms).toISOString())
+const ISO = (ms: number | undefined): string =>
+  ms === undefined ? '-' : new Date(ms).toISOString()
 
 /**
  * The commands, over the OAuth service.
@@ -42,15 +43,45 @@ export function oauthCommands(service: () => OAuthServer, run: Runner): readonly
       description: 'Create an OAuth client (client credentials)',
       details:
         'Creates a confidential client that gets tokens with the client credentials grant. Prints the client id, and the secret once (to an interactive terminal, or into --secret-file). Scopes come from config/oauth-server.ts; roles decide what the client may do, and scopes cap it.',
-      args: { name: { required: true, description: 'A name people recognise, such as "Billing sync"' } },
+      args: {
+        name: { required: true, description: 'A name people recognise, such as "Billing sync"' },
+      },
       flags: {
-        grant: { type: 'string', multiple: true, choices: ['client_credentials'], description: 'Grant type (this release: client_credentials)' },
-        scope: { type: 'string', multiple: true, description: 'A scope from config/oauth-server.ts (repeatable)' },
-        role: { type: 'string', multiple: true, description: 'A role the client acts with (repeatable)' },
-        tenant: { type: 'string', description: 'The tenant that owns the client (none: a platform client)' },
-        introspect: { type: 'boolean', default: false, description: 'Allow the client to call the introspection endpoint' },
-        'secret-days': { type: 'string', valueName: '<days>', description: 'Make the secret expire after this many days' },
-        'secret-file': { type: 'string', valueName: '<path>', description: 'Write the secret to this new file instead of printing it' },
+        grant: {
+          type: 'string',
+          multiple: true,
+          choices: ['client_credentials'],
+          description: 'Grant type (this release: client_credentials)',
+        },
+        scope: {
+          type: 'string',
+          multiple: true,
+          description: 'A scope from config/oauth-server.ts (repeatable)',
+        },
+        role: {
+          type: 'string',
+          multiple: true,
+          description: 'A role the client acts with (repeatable)',
+        },
+        tenant: {
+          type: 'string',
+          description: 'The tenant that owns the client (none: a platform client)',
+        },
+        introspect: {
+          type: 'boolean',
+          default: false,
+          description: 'Allow the client to call the introspection endpoint',
+        },
+        'secret-days': {
+          type: 'string',
+          valueName: '<days>',
+          description: 'Make the secret expire after this many days',
+        },
+        'secret-file': {
+          type: 'string',
+          valueName: '<path>',
+          description: 'Write the secret to this new file instead of printing it',
+        },
       },
       examples: [
         'node strut oauth:client:create "Billing sync" --scope invoices:read --role billing',
@@ -72,7 +103,14 @@ export function oauthCommands(service: () => OAuthServer, run: Runner): readonly
         )
         ctx.out.success(`Created client ${client.clientId} (${client.name}).`)
         await deliverSecret(ctx, secret, secretFile)
-        return { data: { client_id: client.clientId, name: client.name, scopes: client.scopes, roles: client.roles } }
+        return {
+          data: {
+            client_id: client.clientId,
+            name: client.name,
+            scopes: client.scopes,
+            roles: client.roles,
+          },
+        }
       },
     }),
     defineCommand({
@@ -118,9 +156,21 @@ export function oauthCommands(service: () => OAuthServer, run: Runner): readonly
         'Adds a new secret and keeps the previous one working for --keep-old hours (default 24; 0 ends it at once), so the client can switch without downtime. The new secret is shown once.',
       args: { client: { required: true, description: 'The client id (svc_…)' } },
       flags: {
-        'keep-old': { type: 'string', valueName: '<hours>', description: 'Hours the previous secret keeps working (default 24)' },
-        'secret-days': { type: 'string', valueName: '<days>', description: 'Make the new secret expire after this many days' },
-        'secret-file': { type: 'string', valueName: '<path>', description: 'Write the secret to this new file instead of printing it' },
+        'keep-old': {
+          type: 'string',
+          valueName: '<hours>',
+          description: 'Hours the previous secret keeps working (default 24)',
+        },
+        'secret-days': {
+          type: 'string',
+          valueName: '<days>',
+          description: 'Make the new secret expire after this many days',
+        },
+        'secret-file': {
+          type: 'string',
+          valueName: '<path>',
+          description: 'Write the secret to this new file instead of printing it',
+        },
       },
       examples: ['node strut oauth:client:secret svc_… --keep-old 2'],
       async run(ctx) {
@@ -141,7 +191,8 @@ export function oauthCommands(service: () => OAuthServer, run: Runner): readonly
     defineCommand({
       name: 'oauth:client:revoke',
       description: 'Revoke an OAuth client and every token it holds',
-      details: 'The client can no longer authenticate, and every token it was issued stops working (within 30 seconds on other servers).',
+      details:
+        'The client can no longer authenticate, and every token it was issued stops working (within 30 seconds on other servers).',
       args: { client: { required: true, description: 'The client id (svc_…)' } },
       destructive: true,
       examples: ['node strut oauth:client:revoke svc_…'],
@@ -158,18 +209,46 @@ export function oauthCommands(service: () => OAuthServer, run: Runner): readonly
       details:
         'Publishes a new key now and signs with it after keys.prepublishHours (the first key signs at once). --emergency (a suspected leak) signs with the new key at once and deletes every other key, so tokens they signed stop working immediately. --if-due rotates only when the current key is older than keys.rotationDays (what the schedule runs).',
       flags: {
-        emergency: { type: 'boolean', default: false, description: 'Replace every key at once (tokens signed by them stop working)' },
-        'if-due': { type: 'boolean', default: false, description: 'Only when there is no key or the current one is due' },
+        emergency: {
+          type: 'boolean',
+          default: false,
+          description: 'Replace every key at once (tokens signed by them stop working)',
+        },
+        'if-due': {
+          type: 'boolean',
+          default: false,
+          description: 'Only when there is no key or the current one is due',
+        },
       },
-      examples: ['node strut oauth:keys:rotate', 'node strut oauth:keys:rotate --emergency --force --i-understand'],
+      examples: [
+        'node strut oauth:keys:rotate',
+        'node strut oauth:keys:rotate --emergency --force --i-understand',
+      ],
       async run(ctx) {
         if (ctx.flags.emergency) ctx.guardDestructive()
-        const result = await run(() => service().keys.rotate({ emergency: ctx.flags.emergency, ifDue: ctx.flags['if-due'] }))
-        if (result.outcome === 'skipped') ctx.out.info('No rotation needed: a newer key is already waiting, or the current one is not due.')
+        const result = await run(() =>
+          service().keys.rotate({ emergency: ctx.flags.emergency, ifDue: ctx.flags['if-due'] }),
+        )
+        if (result.outcome === 'skipped')
+          ctx.out.info(
+            'No rotation needed: a newer key is already waiting, or the current one is not due.',
+          )
         else if (ctx.flags.emergency)
-          ctx.out.success(`Emergency rotation done: ${result.kid ?? ''} signs now; ${result.dropped} old key(s) deleted.`)
-        else ctx.out.success(`Published key ${result.kid ?? ''}; it signs from ${ISO(result.activatesAt)}.`)
-        return { data: { outcome: result.outcome, kid: result.kid ?? null, activates_at: result.activatesAt === undefined ? null : ISO(result.activatesAt), dropped: result.dropped } }
+          ctx.out.success(
+            `Emergency rotation done: ${result.kid ?? ''} signs now; ${result.dropped} old key(s) deleted.`,
+          )
+        else
+          ctx.out.success(
+            `Published key ${result.kid ?? ''}; it signs from ${ISO(result.activatesAt)}.`,
+          )
+        return {
+          data: {
+            outcome: result.outcome,
+            kid: result.kid ?? null,
+            activates_at: result.activatesAt === undefined ? null : ISO(result.activatesAt),
+            dropped: result.dropped,
+          },
+        }
       },
     }),
     defineCommand({
@@ -180,10 +259,27 @@ export function oauthCommands(service: () => OAuthServer, run: Runner): readonly
         const keys = await run(() => service().keys.list())
         ctx.out.table(
           ['Key id', 'Algorithm', 'State', 'Created', 'Signs from', 'Retired'],
-          keys.map((k) => [k.kid, k.alg, k.state, ISO(k.createdAt), ISO(k.activatedAt), ISO(k.retiredAt)]),
+          keys.map((k) => [
+            k.kid,
+            k.alg,
+            k.state,
+            ISO(k.createdAt),
+            ISO(k.activatedAt),
+            ISO(k.retiredAt),
+          ]),
         )
-        if (keys.length === 0) ctx.out.warn('There is no signing key: run node strut oauth:keys:rotate.')
-        return { data: keys.map((k) => ({ kid: k.kid, alg: k.alg, state: k.state, created_at: ISO(k.createdAt), activated_at: ISO(k.activatedAt), retired_at: k.retiredAt === undefined ? null : ISO(k.retiredAt) })) }
+        if (keys.length === 0)
+          ctx.out.warn('There is no signing key: run node strut oauth:keys:rotate.')
+        return {
+          data: keys.map((k) => ({
+            kid: k.kid,
+            alg: k.alg,
+            state: k.state,
+            created_at: ISO(k.createdAt),
+            activated_at: ISO(k.activatedAt),
+            retired_at: k.retiredAt === undefined ? null : ISO(k.retiredAt),
+          })),
+        }
       },
     }),
     defineCommand({
@@ -214,19 +310,26 @@ function refusePrinting(ctx: CommandContext): void {
     })
 }
 
-async function deliverSecret(ctx: CommandContext, secret: string, file: string | undefined): Promise<void> {
+async function deliverSecret(
+  ctx: CommandContext,
+  secret: string,
+  file: string | undefined,
+): Promise<void> {
   if (file === undefined) {
     ctx.out.line('')
     ctx.out.line(`  Client secret: ${secret}`)
     ctx.out.line('')
-    ctx.out.warn('This secret is shown once. Store it in your secret manager now; it cannot be shown again.')
+    ctx.out.warn(
+      'This secret is shown once. Store it in your secret manager now; it cannot be shown again.',
+    )
     return
   }
   const path = resolve(ctx.cwd, file)
   await refuseTrackedPath(ctx, path)
   // wx: fails if anything exists there (a file or a symlink), so nothing is overwritten or
   // followed. O_NOFOLLOW where the platform has it, for the same reason.
-  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0)
+  const flags =
+    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0)
   const handle = await open(path, flags, 0o600).catch((error: unknown) => {
     throw new OAuthError('oauth_invalid_parameter', {
       params: { name: 'secret-file' },
@@ -257,7 +360,9 @@ async function refuseTrackedPath(ctx: CommandContext, path: string): Promise<voi
     .spawn('git', ['rev-parse', '--is-inside-work-tree'], { cwd: directory })
     .catch(() => undefined)
   if (inside === undefined || inside.code !== 0 || inside.stdout.trim() !== 'true') return
-  const ignored = await ctx.services.spawn('git', ['check-ignore', '-q', '--', path], { cwd: directory })
+  const ignored = await ctx.services.spawn('git', ['check-ignore', '-q', '--', path], {
+    cwd: directory,
+  })
   if (ignored.code !== 0)
     throw new OAuthError('oauth_invalid_parameter', {
       params: { name: 'secret-file' },
@@ -268,6 +373,9 @@ async function refuseTrackedPath(ctx: CommandContext, path: string): Promise<voi
 function wholeNumber(value: string | undefined, name: string): number | undefined {
   if (value === undefined) return undefined
   if (!/^\d{1,5}$/.test(value))
-    throw new OAuthError('oauth_invalid_parameter', { params: { name }, message: `--${name} must be a whole number.` })
+    throw new OAuthError('oauth_invalid_parameter', {
+      params: { name },
+      message: `--${name} must be a whole number.`,
+    })
   return Number(value)
 }

@@ -19,7 +19,7 @@
  *
  * @module
  */
-import type { TenantContext } from '@strutvane/framework'
+import type { TenantContext } from '@strutvane/framework/contracts'
 import type { HttpRequestHookPayload } from '@strutvane/framework/http'
 import { isAccessTokenTyp } from './access-token.ts'
 import { OAuthError } from './errors.ts'
@@ -48,17 +48,24 @@ export interface BearerDeps {
  */
 export function createBearer(
   deps: BearerDeps,
-): (payload: HttpRequestHookPayload, control?: HookStop) => Promise<HttpRequestHookPayload | undefined> {
+): (
+  payload: HttpRequestHookPayload,
+  control?: HookStop,
+) => Promise<HttpRequestHookPayload | undefined> {
   return async (payload, control) => {
     if (payload.response !== undefined || payload.actor !== null) return undefined
     const jwt = bearerJwt(payload.request)
     if (jwt === undefined) return undefined
     const unauthorized = (): HttpRequestHookPayload => {
       control?.stop()
-      return { ...payload, response: oauthErrorResponse(new OAuthError('oauth_invalid_token'), deps.catalog) }
+      return {
+        ...payload,
+        response: oauthErrorResponse(new OAuthError('oauth_invalid_token'), deps.catalog),
+      }
     }
     const verified = await deps.tokens().verify(jwt)
-    if (verified === null || !verified.claims.sub.startsWith(CLIENT_SUBJECT_PREFIX)) return unauthorized()
+    if (verified === null || !verified.claims.sub.startsWith(CLIENT_SUBJECT_PREFIX))
+      return unauthorized()
     const { claims, client } = verified
     const tenantId = claims.tenant
     const actor: ActorWithCeiling = {
@@ -69,19 +76,30 @@ export function createBearer(
       ceiling: ceilingOf(claims.scopes, deps.settings.scopes),
       ...(tenantId === undefined ? {} : { tenantId }),
     }
-    return { ...payload, actor, tenant: tenantId === undefined ? undefined : deps.tenantContext(tenantId) }
+    return {
+      ...payload,
+      actor,
+      tenant: tenantId === undefined ? undefined : deps.tenantContext(tenantId),
+    }
   }
 }
 
 /** The JWT in `Authorization: Bearer …`, when its header says it is an access token. */
 function bearerJwt(request: Request): string | undefined {
   const header = request.headers.get('authorization')
-  const match = header === null ? null : /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(header.trim())
+  const match =
+    header === null
+      ? null
+      : /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(header.trim())
   const jwt = match?.[1]
   if (jwt === undefined || jwt.length > 4_096) return undefined
   try {
-    const head = JSON.parse(Buffer.from(jwt.slice(0, jwt.indexOf('.')), 'base64url').toString('utf8')) as unknown
-    return typeof head === 'object' && head !== null && isAccessTokenTyp((head as { readonly typ?: unknown }).typ)
+    const head = JSON.parse(
+      Buffer.from(jwt.slice(0, jwt.indexOf('.')), 'base64url').toString('utf8'),
+    ) as unknown
+    return typeof head === 'object' &&
+      head !== null &&
+      isAccessTokenTyp((head as { readonly typ?: unknown }).typ)
       ? jwt
       : undefined
   } catch {

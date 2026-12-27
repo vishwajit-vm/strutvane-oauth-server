@@ -64,7 +64,9 @@ export function checkScopeMap(
       if (!PERMISSION.test(permission)) throw fail('is not resource.action or resource.*')
       const resource = permission.slice(0, permission.indexOf('.'))
       if (protectedResources.includes(resource) && !scope.operatorOnly)
-        throw fail(`names the protected resource "${resource}": mark the scope operatorOnly if that is intended`)
+        throw fail(
+          `names the protected resource "${resource}": mark the scope operatorOnly if that is intended`,
+        )
     }
 }
 
@@ -78,7 +80,9 @@ export function checkScopeMap(
 export function parseScope(value: string | undefined): readonly string[] {
   if (value === undefined) return []
   if (value.length > MAX_SCOPE_LENGTH)
-    throw new OAuthError('oauth_invalid_scope', { params: { scope: `longer than ${MAX_SCOPE_LENGTH}` } })
+    throw new OAuthError('oauth_invalid_scope', {
+      params: { scope: `longer than ${MAX_SCOPE_LENGTH}` },
+    })
   const out: string[] = []
   for (const name of value.split(' ')) {
     if (name === '') continue
@@ -125,7 +129,8 @@ export function ceilingOf(
   map: Readonly<Record<string, ScopeSettings>>,
 ): readonly string[] {
   const out = new Set<string>()
-  for (const name of scopes) if (Object.hasOwn(map, name)) for (const p of map[name]?.permissions ?? []) out.add(p)
+  for (const name of scopes)
+    if (Object.hasOwn(map, name)) for (const p of map[name]?.permissions ?? []) out.add(p)
   return [...out]
 }
 

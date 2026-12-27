@@ -28,14 +28,20 @@ import {
   ServiceProvider,
 } from '@strutvane/framework'
 import type { Logger } from '@strutvane/framework/contracts'
-import { ClockToken, EventBusToken, HooksToken, LoggerToken, ResourceCatalogToken } from '@strutvane/framework/core'
-import { HTTP_HOOKS } from '@strutvane/framework/http'
+import {
+  ClockToken,
+  EventBusToken,
+  HooksToken,
+  LoggerToken,
+  ResourceCatalogToken,
+} from '@strutvane/framework/core'
+import { HTTP_HOOKS, type HttpRequestHookPayload } from '@strutvane/framework/http'
 import { ClientAdmin } from './client-admin.ts'
 import { oauthCommands } from './commands.ts'
 import { Db, type DbConnection } from './db.ts'
 import { Digests } from './digest.ts'
-import { createAudit, type OAuthBus } from './events.ts'
 import { errorFields } from './errors.ts'
+import { createAudit, type OAuthBus } from './events.ts'
 import { createEndpoints } from './http/endpoints.ts'
 import { KeyAdmin } from './keys/key-admin.ts'
 import { ACCESS_TOKEN_ALG, KeyRing } from './keys/key-ring.ts'
@@ -73,9 +79,15 @@ export class OAuthServerServiceProvider extends ServiceProvider {
 
   override register(app: Application): void {
     const repository = app.configRepository
-    const settings = resolveSettings(repository.has(CONFIG_KEY) ? repository.get(CONFIG_KEY) : undefined)
+    const settings = resolveSettings(
+      repository.has(CONFIG_KEY) ? repository.get(CONFIG_KEY) : undefined,
+    )
     this.#settings = settings
-    for (const command of oauthCommands(() => app.make(OAuthServerToken), (work) => app.run(work))) app.addCommand(command)
+    for (const command of oauthCommands(
+      () => app.make(OAuthServerToken),
+      (work) => app.run(work),
+    ))
+      app.addCommand(command)
     if (!settings.enabled) return
     app.addSchedule((schedule) => {
       schedule.command('oauth:purge').hourly()
@@ -89,7 +101,9 @@ export class OAuthServerServiceProvider extends ServiceProvider {
     const logger = container.make(LoggerToken).child({ module: 'oauth-server' })
     const appUrl = app.configRepository.string('app.url', '')
     // Fail closed when serving; with the endpoints off only the commands run, which need no issuer.
-    const issuer = settings.enabled ? issuerFrom(appUrl, app.environment) : safeIssuer(appUrl, app.environment)
+    const issuer = settings.enabled
+      ? issuerFrom(appUrl, app.environment)
+      : safeIssuer(appUrl, app.environment)
     checkScopeMap(settings.scopes, PROTECTED_RESOURCES)
     warnUndeclaredResources(app, settings, logger)
     const clock = container.make(ClockToken)
@@ -99,10 +113,29 @@ export class OAuthServerServiceProvider extends ServiceProvider {
     const grants = new GrantStore(db)
     const keyStore = new KeyStore(db)
     const sealer = encrypterSealer(() => app.make(EncrypterToken))
-    const ring = new KeyRing({ alg: ACCESS_TOKEN_ALG, store: keyStore, sealer, log: logger, maxLifetimeMs: MAX_TOKEN_LIFETIME_MS })
+    const ring = new KeyRing({
+      alg: ACCESS_TOKEN_ALG,
+      store: keyStore,
+      sealer,
+      log: logger,
+      maxLifetimeMs: MAX_TOKEN_LIFETIME_MS,
+    })
     const digests = new Digests(container.make(KeyringToken))
-    const audit = createAudit(() => (container.has(EventBusToken) ? (app.make(EventBusToken) as unknown as OAuthBus) : undefined), logger)
-    const tokens = new TokenService({ settings, issuer, audience: settings.audience ?? issuer, ring, clients, grants, audit, now })
+    const audit = createAudit(
+      () =>
+        container.has(EventBusToken) ? (app.make(EventBusToken) as unknown as OAuthBus) : undefined,
+      logger,
+    )
+    const tokens = new TokenService({
+      settings,
+      issuer,
+      audience: settings.audience ?? issuer,
+      ring,
+      clients,
+      grants,
+      audit,
+      now,
+    })
     const keys = new KeyAdmin({
       store: keyStore,
       ring,
@@ -141,34 +174,45 @@ export class OAuthServerServiceProvider extends ServiceProvider {
     container.value(OAuthServerToken, server)
     if (!settings.enabled) return
     const catalog = { ...OAUTH_MESSAGES_EN, ...settings.messages }
-    container.make(HooksToken).on(
-      HTTP_HOOKS.request,
-      createEndpoints({
-        settings,
-        issuer,
-        tokens: () => tokens,
-        clients: () => clients,
-        digests: () => digests,
-        ring: () => ring,
-        limiter: () => createLimiter(() => app.make(RateLimitStoreToken), settings.rateLimits),
-        audit: () => audit,
-        logger: () => logger,
-        catalog,
-        now,
-      }),
-      { name: 'oauth.endpoints', before: 'auth.identity' },
-    )
+    const endpoints = createEndpoints({
+      settings,
+      issuer,
+      tokens: () => tokens,
+      clients: () => clients,
+      digests: () => digests,
+      ring: () => ring,
+      limiter: () => createLimiter(() => app.make(RateLimitStoreToken), settings.rateLimits),
+      audit: () => audit,
+      logger: () => logger,
+      catalog,
+      now,
+    })
+    // HooksToken is typed for every hook (payload `unknown`); the framework passes this hook an
+    // HttpRequestHookPayload.
+    container
+      .make(HooksToken)
+      .on(
+        HTTP_HOOKS.request,
+        (payload, control) => endpoints(payload as HttpRequestHookPayload, control),
+        {
+          name: 'oauth.endpoints',
+          before: 'auth.identity',
+        },
+      )
     if (!frameworkEnforcesCeiling())
       logger.info('oauth-server: OAuth tokens are not accepted on app routes yet', {
-        hint: "This framework release does not enforce token scopes on actors, so the oauth.bearer hook stays off. Check tokens in your API with app.make(OAuthServerToken).verifyAccessToken(jwt) and enforce the scopes it returns.",
+        hint: 'This framework release does not enforce token scopes on actors, so the oauth.bearer hook stays off. Check tokens in your API with app.make(OAuthServerToken).verifyAccessToken(jwt) and enforce the scopes it returns.',
       })
     void ring
       .verifyKeys(now())
       .then((loaded) => {
         if (signingKeyAt(loaded, now()) === undefined)
-          logger.warn('oauth-server: there is no signing key, so the token endpoint cannot issue tokens', {
-            hint: 'Run node strut migrate, then node strut oauth:keys:rotate.',
-          })
+          logger.warn(
+            'oauth-server: there is no signing key, so the token endpoint cannot issue tokens',
+            {
+              hint: 'Run node strut migrate, then node strut oauth:keys:rotate.',
+            },
+          )
       })
       .catch((error: unknown) => {
         logger.warn('oauth-server: the signing keys could not be read at boot', {
@@ -195,7 +239,11 @@ function tenancyOn(app: Application): boolean {
 }
 
 /** RFC-0031 §11.2: a permission no resource declares only warns (no permission catalog exists). */
-function warnUndeclaredResources(app: Application, settings: OAuthServerSettings, logger: Logger): void {
+function warnUndeclaredResources(
+  app: Application,
+  settings: OAuthServerSettings,
+  logger: Logger,
+): void {
   if (!app.container.has(ResourceCatalogToken)) return
   const catalog = app.make(ResourceCatalogToken)
   const unknown = new Set<string>()

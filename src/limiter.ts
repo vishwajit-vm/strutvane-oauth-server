@@ -64,7 +64,8 @@ function expandIpv6(address: string): string[] | undefined {
   const halves = address.split('::')
   if (halves.length > 2) return undefined
   const head = halves[0] === '' || halves[0] === undefined ? [] : halves[0].split(':')
-  const tail = halves.length === 2 && halves[1] !== '' && halves[1] !== undefined ? halves[1].split(':') : []
+  const tail =
+    halves.length === 2 && halves[1] !== '' && halves[1] !== undefined ? halves[1].split(':') : []
   const missing = 8 - head.length - tail.length
   if (halves.length === 1 ? missing !== 0 : missing < 1) return undefined
   const groups = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill('0'), ...tail]
@@ -81,7 +82,9 @@ function expandIpv6(address: string): string[] | undefined {
 export function createLimiter(store: () => CacheStore, budgets: RateLimitSettings): OAuthLimiter {
   const over = async (bucket: string): Promise<never> => {
     const ttl = await store().ttl(bucket)
-    throw new OAuthError('oauth_rate_limited', { retryAfter: Math.max(1, Math.ceil(ttl ?? WINDOW_SECONDS)) })
+    throw new OAuthError('oauth_rate_limited', {
+      retryAfter: Math.max(1, Math.ceil(ttl ?? WINDOW_SECONDS)),
+    })
   }
   return {
     async client(kind, clientId) {
@@ -95,7 +98,11 @@ export function createLimiter(store: () => CacheStore, budgets: RateLimitSetting
       if (Number.isFinite(count) && count >= budgets.tokenFailures) await over(bucket)
     },
     async failure(address) {
-      await store().increment(`oauth-server:auth-failures:${addressBucket(address)}`, 1, WINDOW_SECONDS)
+      await store().increment(
+        `oauth-server:auth-failures:${addressBucket(address)}`,
+        1,
+        WINDOW_SECONDS,
+      )
     },
   }
 }

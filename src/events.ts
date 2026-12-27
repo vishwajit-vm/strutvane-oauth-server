@@ -68,7 +68,10 @@ export function createAudit(bus: () => OAuthBus | undefined, logger: Logger): OA
       try {
         await bus()?.emit(type, payload, tenantId === undefined ? {} : { tenantId })
       } catch (error) {
-        logger.warn('oauth-server: an audit event could not be published', { event: type, ...errorFields(error) })
+        logger.warn('oauth-server: an audit event could not be published', {
+          event: type,
+          ...errorFields(error),
+        })
       }
     },
   }

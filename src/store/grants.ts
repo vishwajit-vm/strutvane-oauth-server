@@ -15,7 +15,12 @@ import { sql } from '@strutvane/framework/database'
 import { type Db, millis, stringList, text } from '../db.ts'
 
 /** Why a grant was revoked (stable, for the audit). */
-export type RevokeReason = 'client_revoked' | 'admin' | 'refresh_reused' | 'code_replayed' | 'user_revoked'
+export type RevokeReason =
+  | 'client_revoked'
+  | 'admin'
+  | 'refresh_reused'
+  | 'code_replayed'
+  | 'user_revoked'
 
 /**
  * A grant as stored.
@@ -58,7 +63,10 @@ export class GrantStore {
    * const grant = await grants.find(gid)
    */
   async find(id: string): Promise<GrantRecord | undefined> {
-    const [row] = await this.#db.rows('oauth-server: find a grant', sql`SELECT * FROM ${sql.id(G)} WHERE id = ${id}`)
+    const [row] = await this.#db.rows(
+      'oauth-server: find a grant',
+      sql`SELECT * FROM ${sql.id(G)} WHERE id = ${id}`,
+    )
     return row === undefined ? undefined : toGrant(row)
   }
 
@@ -76,7 +84,8 @@ export class GrantStore {
     newGrantId: string,
     now: number,
   ): Promise<GrantRecord> {
-    const tenant = tenantId === undefined ? sql`bound_tenant_id IS NULL` : sql`bound_tenant_id = ${tenantId}`
+    const tenant =
+      tenantId === undefined ? sql`bound_tenant_id IS NULL` : sql`bound_tenant_id = ${tenantId}`
     const find = async (): Promise<GrantRecord | undefined> => {
       const [row] = await this.#db.rows(
         'oauth-server: find a client-credentials grant',
@@ -143,7 +152,10 @@ export class GrantStore {
    * await grants.denyToken(claims.jti, claims.exp * 1000)
    */
   async denyToken(jti: string, expiresAt: number): Promise<void> {
-    const [row] = await this.#db.rows('oauth-server: check the token denylist', sql`SELECT jti FROM ${sql.id(R)} WHERE jti = ${jti}`)
+    const [row] = await this.#db.rows(
+      'oauth-server: check the token denylist',
+      sql`SELECT jti FROM ${sql.id(R)} WHERE jti = ${jti}`,
+    )
     if (row !== undefined) return
     try {
       await this.#db.run(
@@ -163,7 +175,10 @@ export class GrantStore {
    * if (await grants.isDenied(claims.jti)) return inactive
    */
   async isDenied(jti: string): Promise<boolean> {
-    const [row] = await this.#db.rows('oauth-server: check the token denylist', sql`SELECT jti FROM ${sql.id(R)} WHERE jti = ${jti}`)
+    const [row] = await this.#db.rows(
+      'oauth-server: check the token denylist',
+      sql`SELECT jti FROM ${sql.id(R)} WHERE jti = ${jti}`,
+    )
     return row !== undefined
   }
 
@@ -173,7 +188,10 @@ export class GrantStore {
    * @example
    * const counts = await grants.purge(now, now - 30 * DAY)
    */
-  async purge(now: number, before: number): Promise<{ readonly denylist: number; readonly grants: number }> {
+  async purge(
+    now: number,
+    before: number,
+  ): Promise<{ readonly denylist: number; readonly grants: number }> {
     const denylist = await this.#db.run(
       'oauth-server: purge the token denylist',
       sql`DELETE FROM ${sql.id(R)} WHERE expires_at < ${now}`,

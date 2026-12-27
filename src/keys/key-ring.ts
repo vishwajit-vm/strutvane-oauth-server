@@ -14,7 +14,14 @@
  *
  * @module
  */
-import { calculateJwkThumbprint, exportJWK, generateKeyPair, importJWK, type JWK } from 'jose'
+import {
+  type CryptoKey,
+  calculateJwkThumbprint,
+  exportJWK,
+  generateKeyPair,
+  importJWK,
+  type JWK,
+} from 'jose'
 import { OAuthError } from '../errors.ts'
 import { isVerifiable, type KeyRow, type KeyStore, signingKeyAt } from './key-store.ts'
 import type { KeySealer } from './sealer.ts'
@@ -181,16 +188,25 @@ export class KeyRing {
    * const { keys } = { keys: await ring.jwks(now) }
    */
   async jwks(now: number): Promise<readonly JWK[]> {
-    return (await this.verifyKeys(now)).map((key) => ({ ...key.publicJwk, kid: key.kid, alg: key.alg, use: 'sig' }))
+    return (await this.verifyKeys(now)).map((key) => ({
+      ...key.publicJwk,
+      kid: key.kid,
+      alg: key.alg,
+      use: 'sig',
+    }))
   }
 
   async #load(row: KeyRow, now: number): Promise<LoadedKey | undefined> {
     try {
-      const privateJwk = JSON.parse(this.#sealer.open(row.privateJwkSealed, { kid: row.kid, alg: row.alg })) as JWK
+      const privateJwk = JSON.parse(
+        this.#sealer.open(row.privateJwkSealed, { kid: row.kid, alg: row.alg }),
+      ) as JWK
       const stored = JSON.parse(row.publicJwk) as JWK
       const derived = publicPart(privateJwk)
-      if (JSON.stringify(publicPart(stored)) !== JSON.stringify(derived)) throw new Error('public key mismatch')
-      if ((await calculateJwkThumbprint(derived, 'sha256')) !== row.kid) throw new Error('kid mismatch')
+      if (JSON.stringify(publicPart(stored)) !== JSON.stringify(derived))
+        throw new Error('public key mismatch')
+      if ((await calculateJwkThumbprint(derived, 'sha256')) !== row.kid)
+        throw new Error('kid mismatch')
       const mayStillSign = row.retiredAt === undefined || row.retiredAt > now
       return {
         kid: row.kid,
@@ -198,7 +214,9 @@ export class KeyRing {
         publicJwk: derived,
         activatedAt: row.activatedAt,
         retiredAt: row.retiredAt,
-        privateKey: mayStillSign ? ((await importJWK(privateJwk, row.alg)) as CryptoKey) : undefined,
+        privateKey: mayStillSign
+          ? ((await importJWK(privateJwk, row.alg)) as CryptoKey)
+          : undefined,
         publicKey: (await importJWK(derived, row.alg)) as CryptoKey,
       }
     } catch {

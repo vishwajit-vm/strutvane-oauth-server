@@ -11,7 +11,9 @@
   checks before a gate is accepted; the project lead approves the staged release.
 -->
 
-Package: (name) · Version: (version) · Last reviewed: (YYYY-MM-DD)
+Package: @strutvane/oauth-server · Version: 0.1.0 (in development, RFC-0031 milestone A) · Last reviewed: 2026-12-28
+
+No gate is marked passed yet: CI on the PR provides the evidence, and the coordinator re-runs it.
 
 | Gate | What must be true (summary; docs/19 is the source) | Checked by | Status | Evidence | Date |
 |---|---|---|---|---|---|

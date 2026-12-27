@@ -14,7 +14,7 @@
  *
  * @module
  */
-import type { Actor } from '@strutvane/framework'
+import type { Actor } from '@strutvane/framework/contracts'
 
 /**
  * An actor carrying a ceiling (RFC-0031 §4.3), until `Actor` has the field.

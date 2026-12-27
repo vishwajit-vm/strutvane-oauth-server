@@ -34,14 +34,49 @@ export type OAuthErrorCode =
   | 'invalid_token'
   | 'insufficient_scope'
 
+/** What a reason means on the wire: the OAuth error code and the HTTP status. */
+export interface ReasonSpec {
+  readonly error: OAuthErrorCode
+  readonly status: number
+}
+
 /**
- * Every reason the server refuses something, as a stable Strutvane code, with the protocol error
- * and HTTP status it maps to.
+ * A stable Strutvane reason code.
+ *
+ * @example
+ * const reason: OAuthReason = 'oauth_client_auth_failed'
+ */
+export type OAuthReason =
+  | 'oauth_invalid_config'
+  | 'oauth_invalid_scope_map'
+  | 'oauth_signing_key_missing'
+  | 'oauth_signing_key_invalid'
+  | 'oauth_server_error'
+  | 'oauth_unavailable'
+  | 'oauth_rate_limited'
+  | 'oauth_unsupported_media_type'
+  | 'oauth_payload_too_large'
+  | 'oauth_malformed_request'
+  | 'oauth_duplicate_parameter'
+  | 'oauth_missing_parameter'
+  | 'oauth_invalid_parameter'
+  | 'oauth_method_not_allowed'
+  | 'oauth_client_auth_failed'
+  | 'oauth_client_auth_ambiguous'
+  | 'oauth_grant_not_allowed'
+  | 'oauth_introspection_not_allowed'
+  | 'oauth_unsupported_grant_type'
+  | 'oauth_invalid_scope'
+  | 'oauth_invalid_token'
+  | 'oauth_insufficient_scope'
+
+/**
+ * Every reason and its wire meaning.
  *
  * @example
  * REASONS.oauth_missing_parameter // { error: 'invalid_request', status: 400 }
  */
-export const REASONS = Object.freeze({
+export const REASONS: Readonly<Record<OAuthReason, ReasonSpec>> = Object.freeze({
   oauth_invalid_config: { error: 'server_error', status: 500 },
   oauth_invalid_scope_map: { error: 'server_error', status: 500 },
   oauth_signing_key_missing: { error: 'server_error', status: 500 },
@@ -64,17 +99,7 @@ export const REASONS = Object.freeze({
   oauth_invalid_scope: { error: 'invalid_scope', status: 400 },
   oauth_invalid_token: { error: 'invalid_token', status: 401 },
   oauth_insufficient_scope: { error: 'insufficient_scope', status: 403 },
-} as const satisfies Readonly<
-  Record<string, { readonly error: OAuthErrorCode; readonly status: number }>
->)
-
-/**
- * A stable Strutvane reason code.
- *
- * @example
- * const reason: OAuthReason = 'oauth_client_auth_failed'
- */
-export type OAuthReason = keyof typeof REASONS
+})
 
 /** Every reason, for exhaustiveness tests and the docs. */
 export const OAUTH_REASONS: readonly OAuthReason[] = Object.freeze(
