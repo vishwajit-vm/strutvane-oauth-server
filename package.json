@@ -1,0 +1,194 @@
+{
+  "name": "@strutvane/oauth-server",
+  "version": "0.0.0",
+  "description": "An OAuth 2.1 and OpenID Connect authorization server for Strutvane apps (the Laravel Passport equivalent): authorization code with mandatory PKCE, client credentials, rotating refresh tokens with reuse detection, revocation, introspection, discovery, JWKS and ID tokens. Tokens hashed at rest, signing keys encrypted with the app key.",
+  "keywords": [
+    "strutvane",
+    "oauth",
+    "oauth2",
+    "oauth2.1",
+    "openid-connect",
+    "oidc",
+    "authorization-server",
+    "pkce",
+    "passport"
+  ],
+  "homepage": "https://github.com/vishwajit-vm/strutvane-oauth-server#readme",
+  "bugs": {
+    "url": "https://github.com/vishwajit-vm/strutvane-oauth-server/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vishwajit-vm/strutvane-oauth-server.git"
+  },
+  "license": "MIT",
+  "author": "Vishwajit Mall",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./provider": {
+      "types": "./dist/provider.d.mts",
+      "default": "./dist/provider.mjs"
+    },
+    "./installer": {
+      "types": "./dist/installer.d.mts",
+      "default": "./dist/installer.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24.3"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": ">=11.19.0",
+      "onFail": "error"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "build": "tsdown",
+    "ci": "biome check . && tsc --noEmit && vitest run --coverage && tsdown",
+    "changeset": "changeset",
+    "version-packages": "changeset version",
+    "release": "changeset publish",
+    "test:perf": "vitest run --config vitest.perf.config.ts"
+  },
+  "dependencies": {
+    "jose": "6.3.1"
+  },
+  "peerDependencies": {
+    "@strutvane/framework": "^0.5.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.7",
+    "@changesets/cli": "3.0.3",
+    "@electric-sql/pglite": "0.5.16",
+    "@strutvane/framework": "0.5.8",
+    "@types/node": "24.19.2",
+    "@vitest/coverage-v8": "5.1.0",
+    "fast-check": "4.10.2",
+    "tsdown": "0.23.7",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  },
+  "strutvane": {
+    "manifestVersion": 1,
+    "id": "oauth-server",
+    "displayName": "OAuth server",
+    "description": "Be an OAuth 2.1 / OpenID Connect provider for other apps (authorization code + PKCE, client credentials, refresh rotation, revocation, introspection, ID tokens)",
+    "category": "auth",
+    "tags": [
+      "oauth",
+      "oidc",
+      "sso",
+      "api-tokens"
+    ],
+    "kind": "package",
+    "docs": "https://github.com/vishwajit-vm/strutvane-oauth-server#readme",
+    "framework": "^0.5.0",
+    "compat": "^0.5.0",
+    "installer": "./dist/installer.mjs",
+    "installs": {
+      "config": [
+        "config/oauth-server.ts"
+      ],
+      "env": [
+        {
+          "key": "OAUTH_SERVER_ENABLED",
+          "description": "Serve the OAuth 2.1 / OpenID Connect endpoints",
+          "secret": false
+        },
+        {
+          "key": "OAUTH_SERVER_ISSUER",
+          "description": "The issuer URL (https, no query or fragment); empty uses APP_URL",
+          "secret": false
+        },
+        {
+          "key": "OAUTH_SERVER_LOGIN_URL",
+          "description": "Where /oauth/authorize sends a signed-out user (a path on this app)",
+          "secret": false
+        },
+        {
+          "key": "OAUTH_SERVER_ACCESS_TOKEN_TTL",
+          "description": "Access token lifetime, in seconds",
+          "secret": false
+        },
+        {
+          "key": "OAUTH_SERVER_REFRESH_TOKEN_TTL",
+          "description": "Refresh token lifetime, in seconds",
+          "secret": false
+        }
+      ],
+      "migrations": [
+        "create_oauth_server_tables"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/oauth/authorize"
+        },
+        {
+          "method": "POST",
+          "path": "/oauth/authorize"
+        },
+        {
+          "method": "POST",
+          "path": "/oauth/token"
+        },
+        {
+          "method": "POST",
+          "path": "/oauth/revoke"
+        },
+        {
+          "method": "POST",
+          "path": "/oauth/introspect"
+        },
+        {
+          "method": "GET",
+          "path": "/oauth/userinfo"
+        },
+        {
+          "method": "GET",
+          "path": "/oauth/jwks"
+        },
+        {
+          "method": "GET",
+          "path": "/.well-known/openid-configuration"
+        },
+        {
+          "method": "GET",
+          "path": "/.well-known/oauth-authorization-server"
+        }
+      ],
+      "providers": [
+        "@strutvane/oauth-server/provider"
+      ]
+    }
+  },
+  "allowScripts": {
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": false
+  }
+}
