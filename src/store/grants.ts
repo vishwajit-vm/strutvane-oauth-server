@@ -16,11 +16,7 @@ import { type Db, millis, stringList, text } from '../db.ts'
 
 /** Why a grant was revoked (stable, for the audit). */
 export type RevokeReason =
-  | 'client_revoked'
-  | 'admin'
-  | 'refresh_reused'
-  | 'code_replayed'
-  | 'user_revoked'
+  'client_revoked' | 'admin' | 'refresh_reused' | 'code_replayed' | 'user_revoked'
 
 /**
  * A grant as stored.
