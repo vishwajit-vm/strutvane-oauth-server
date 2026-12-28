@@ -8,7 +8,7 @@ Project memory for Claude Code in this repository. Keep it short, accurate and c
 
 ## What this repo is
 
-An OAuth 2.1 authorization server for a Strutvane app (catalogue item 29), the Laravel Passport equivalent. Design: hub RFC-0031 (`docs/rfcs/0031-oauth-server.md`, branch `rfc/oauth-server`). An **add-on**: depends only on `@strutvane/framework` (peer `^0.5.0`, dev 0.5.8) through its public subpaths, never on another add-on (auth included), plus `jose` for JOSE/JWT.
+An OAuth 2.1 authorization server for a Strutvane app (catalogue item 29), the Laravel Passport equivalent. Design: hub RFC-0031 (`docs/rfcs/0031-oauth-server.md`, accepted, on hub `main`). An **add-on**: depends only on `@strutvane/framework` (peer `^0.5.0`, dev 0.5.8) through its public subpaths, never on another add-on (auth included), plus `jose` for JOSE/JWT.
 
 ## Status
 
