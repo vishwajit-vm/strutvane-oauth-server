@@ -3,7 +3,7 @@
  * formats, Basic credentials and addresses for rate limiting. Every parser either returns a value
  * or throws an `OAuthError`, never anything else, and never echoes input it refused.
  */
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { presentedCredentials } from '../src/client-auth.ts'
 import {
@@ -89,8 +89,8 @@ describe('form reader', () => {
     ).toBe('oauth_malformed_request')
   })
 
-  it('never throws anything but an OAuthError, whatever the input (fuzz)', () => {
-    fc.assert(
+  it('never throws anything but an OAuthError, whatever the input (fuzz)', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 300 }), (text) => {
         try {
           const parsed = parseForm(text)
@@ -117,8 +117,8 @@ describe('scope lists', () => {
     ).toBe('oauth_invalid_scope')
   })
 
-  it('returns valid unique scope tokens or an OAuthError (fuzz)', () => {
-    fc.assert(
+  it('returns valid unique scope tokens or an OAuthError (fuzz)', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 200 }), (text) => {
         try {
           const scopes = parseScope(text)
@@ -148,8 +148,8 @@ describe('client credentials formats', () => {
     expect(randomBase62(64)).toMatch(/^[0-9A-Za-z]{64}$/)
   })
 
-  it('accepts nothing random as a secret or id (fuzz)', () => {
-    fc.assert(
+  it('accepts nothing random as a secret or id (fuzz)', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 80 }), (text) => {
         expect(isClientSecret(`svcs_${text}`)).toBe(false)
         if (!/^[0-9A-Za-z]{22}$/.test(text)) expect(isClientId(`svc_${text}`)).toBe(false)
@@ -190,8 +190,8 @@ describe('Basic credentials', () => {
     ).toBe('oauth_client_auth_failed')
   })
 
-  it('never throws anything but an OAuthError (fuzz)', () => {
-    fc.assert(
+  it('never throws anything but an OAuthError (fuzz)', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 120 }), (text) => {
         try {
           presentedCredentials(req(`Basic ${Buffer.from(text).toString('base64')}`), parseForm(''))
@@ -215,8 +215,8 @@ describe('address buckets', () => {
       expect(addressBucket(bad)).toBe('unknown')
   })
 
-  it('always returns a short bucket (fuzz)', () => {
-    fc.assert(
+  it('always returns a short bucket (fuzz)', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 60 }), (text) => {
         expect(addressBucket(text).length).toBeLessThanOrEqual(45)
       }),
