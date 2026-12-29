@@ -1,5 +1,9 @@
 # strutvane-oauth-server
 
+[![npm](https://img.shields.io/npm/v/@strutvane/oauth-server)](https://www.npmjs.com/package/@strutvane/oauth-server)
+
+**npm:** [`@strutvane/oauth-server`](https://www.npmjs.com/package/@strutvane/oauth-server) · **Changelog:** [CHANGELOG.md](CHANGELOG.md) · **Docs:** [strutvane-docs.vercel.app](https://strutvane-docs.vercel.app/)
+
 **`@strutvane/oauth-server`** lets a Strutvane app act as an **OAuth 2.1 authorization server** for other services. It plays the role Laravel Passport plays for Laravel. The design is in [RFC-0031](https://github.com/vishwajit-vm/strutvane/blob/main/docs/rfcs/0031-oauth-server.md).
 
 > **Status: 0.1 is milestone A of RFC-0031: machine-to-machine access only.** The user-facing half of the RFC (milestone B) is planned for 0.2. See [What 0.1 does](#what-01-does) and [Not in 0.1 yet](#not-in-01-yet).
