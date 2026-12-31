@@ -1,5 +1,13 @@
 # NEXT.md: `feat/oauth-server-0.1` (RFC-0031 milestone A)
 
+## `fix/installs-manifest` (2026-12-29): 0.1.1, catalogue manifest shape
+
+- `strutvane.installs.env`: defaults as `example` (ENABLED=true, ACCESS_TOKEN_TTL=600, KEY_ROTATION_DAYS=90); the TTL and rotation keys stay `"secret": false` (numbers, not credentials); `strutvane.description` shortened to 60 characters.
+- **Open (hub):** the catalogue's `SECRET_ENV_KEY` name rule still flags `OAUTH_SERVER_ACCESS_TOKEN_TTL` and `OAUTH_SERVER_KEY_ROTATION_DAYS` (TOKEN / KEY in the name); `check-manifest` reports exactly those two. Fix in the hub rule (a settings exception) rather than renaming keys installed apps already have.
+- New `test/manifest.test.ts` + `test/helpers/catalogue-manifest.ts`: catalogue rules with those two named as settings (and a test that nothing else trips the rule), and the block against what the installer really writes.
+- **A-14 (#11):** every `oauth:*` command answered "Unknown command" (the CLI loads only `strutvane.commands`, never provider `app.addCommand()` commands), so no key or client could be made. New `src/cli.ts` (+ tsdown entry, `"commands": "./dist/cli.mjs"`): each command keeps its name/help/flags, boots the app, runs the provider's command and shuts down. `test/cli.test.ts` runs the framework's real `runCli` against an app with the package in `node_modules`. Shared helper proposed in framework#151.
+- Patch changesets; version PR `release/0.1.1` stacked on the feature PR.
+
 ## Scope of this branch
 
 Milestone A of hub RFC-0031 (branch `rfc/oauth-server`, 30442c3): client credentials, discovery (RFC 8414), JWKS, revocation (RFC 7009), introspection (RFC 7662). Built on `jose` 6.3.1 and the framework keyring and encrypter.

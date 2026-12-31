@@ -1,5 +1,13 @@
 # @strutvane/oauth-server
 
+## 0.1.1
+
+### Patch Changes
+
+- 987cbd6: `node strut oauth:*` works (acceptance A-14): `oauth:keys:rotate`, `oauth:client:create` and the other commands answered "Unknown command" because package.json had no `strutvane.commands` entry. Each command now boots the app and runs the one the provider registered, so the installer's next steps can issue the first signing key and client.
+- 98c7e76: README corrections. Revoking a token through `POST /oauth/revoke` takes effect at once (every verification checks the revocation list); only revoking a whole client can take up to 30 seconds to reach a server that checked its grant recently. The README now states that 0.1 is milestone A of RFC-0031 and lists what is not in it yet (authorization code + PKCE, refresh tokens, OpenID Connect ID tokens and UserInfo, consent and connected apps, a client management API, automatic request actors), and links the accepted RFC on the hub's `main`.
+- 987cbd6: The package.json `strutvane` block now gives each `installs.env` setting its default as `example` (`OAUTH_SERVER_ENABLED=true`, `OAUTH_SERVER_ACCESS_TOKEN_TTL=600`, `OAUTH_SERVER_KEY_ROTATION_DAYS=90`), and says that the token lifetime and key rotation period are settings, not credentials (`"secret": false`); the package keeps no credential in `.env` (signing keys are sealed in the database). The one-line `description` fits the catalogue's 60 characters. The installer is unchanged; a new test checks the block against the catalogue rules and against what the installer really writes to `.env` and `.env.example`.
+
 ## 0.1.0
 
 ### Minor Changes

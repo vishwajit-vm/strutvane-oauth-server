@@ -1,6 +1,6 @@
 {
   "name": "@strutvane/oauth-server",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "An OAuth 2.1 authorization server for Strutvane apps (the Laravel Passport equivalent): client credentials, JWT access tokens, JWKS, discovery, revocation and introspection.",
   "keywords": [
     "strutvane",
@@ -95,7 +95,7 @@
     "manifestVersion": 1,
     "id": "oauth-server",
     "displayName": "OAuth server",
-    "description": "Be an OAuth 2.1 authorization server for other services: client credentials, signed access tokens, JWKS, discovery, revocation and introspection (authorization code and OpenID Connect come next)",
+    "description": "OAuth 2.1 server: client credentials, JWKS, introspection",
     "category": "auth",
     "tags": [
       "oauth",
@@ -107,6 +107,7 @@
     "docs": "https://github.com/vishwajit-vm/strutvane-oauth-server#readme",
     "framework": "^0.5.0",
     "compat": "^0.5.0",
+    "commands": "./dist/cli.mjs",
     "installer": "./dist/installer.mjs",
     "installs": {
       "config": [
@@ -116,7 +117,8 @@
         {
           "key": "OAUTH_SERVER_ENABLED",
           "description": "Serve the OAuth endpoints (token, revocation, introspection, JWKS, discovery)",
-          "secret": false
+          "secret": false,
+          "example": "true"
         },
         {
           "key": "OAUTH_SERVER_AUDIENCE",
@@ -125,13 +127,15 @@
         },
         {
           "key": "OAUTH_SERVER_ACCESS_TOKEN_TTL",
-          "description": "Access token lifetime, in seconds (at most 3600)",
-          "secret": false
+          "description": "Access token lifetime, in seconds (at most 3600); a setting, not a credential",
+          "secret": false,
+          "example": "600"
         },
         {
           "key": "OAUTH_SERVER_KEY_ROTATION_DAYS",
-          "description": "Rotate the signing key after this many days",
-          "secret": false
+          "description": "Rotate the signing key after this many days; a setting, not a credential",
+          "secret": false,
+          "example": "90"
         }
       ],
       "migrations": [
