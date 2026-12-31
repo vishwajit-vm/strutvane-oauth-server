@@ -11,7 +11,7 @@
 | | |
 |---|---|
 | Package | `@strutvane/oauth-server` |
-| Needs | `@strutvane/framework` ^0.5 |
+| Needs | `@strutvane/framework` `^0.5.0 || ^0.6.0` (peer) |
 | Part of | [Strutvane](https://github.com/vishwajit-vm/strutvane), a TypeScript framework for B2B apps in the spirit of Laravel |
 | License | MIT |
 
