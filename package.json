@@ -1,6 +1,6 @@
 {
   "name": "@strutvane/oauth-server",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "An OAuth 2.1 authorization server for Strutvane apps (the Laravel Passport equivalent): client credentials, JWT access tokens, JWKS, discovery, revocation and introspection.",
   "keywords": [
     "strutvane",
