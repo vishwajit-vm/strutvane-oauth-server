@@ -17,7 +17,7 @@
  */
 import { type Application, loadApplication } from '@strutvane/framework'
 import type { AnyCommand, CommandContext, CommandOutcome } from '@strutvane/framework/console'
-import { oauthCommands } from './commands.ts'
+import { asCliFailure, oauthCommands } from './commands.ts'
 import { OAuthError } from './errors.ts'
 
 /** How the commands get the app (tests pass a loader that returns an app they built). */
@@ -78,8 +78,18 @@ export function oauthCliCommands(deps: OAuthCliDeps = DEFAULT_DEPS): readonly An
   return oauthCommands(notBooted, notBooted).map(
     (definition): AnyCommand => ({
       ...definition,
-      run: async (ctx: CommandContext) =>
-        runRegistered(await deps.load(ctx.requireProject().root), definition.name, ctx),
+      // runRegistered's own refusal (the provider missing) is a configuration problem, exit 3.
+      run: async (ctx: CommandContext) => {
+        try {
+          return await runRegistered(
+            await deps.load(ctx.requireProject().root),
+            definition.name,
+            ctx,
+          )
+        } catch (error) {
+          throw asCliFailure(error)
+        }
+      },
     }),
   )
 }

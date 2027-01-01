@@ -105,10 +105,11 @@ export class ClientAdmin {
     // readable through a framework contract yet (NEXT.md), so tenant clients get no roles at all
     // rather than any role name an operator types.
     if (input.ownerTenantId !== undefined && input.roles.length > 0)
-      throw invalid(
-        'role',
-        'no roles for a tenant client in this release (tenant-role checks need a framework contract)',
-      )
+      throw new OAuthError('oauth_invalid_parameter', {
+        params: { name: 'role' },
+        message:
+          "A tenant client can't have roles in this release: drop --role. Its scopes decide what it may do, inside its tenant only (tenant-role checks need a framework contract first).",
+      })
     if (input.roles.length > 20) throw invalid('role', 'at most 20 roles')
     this.#checkScopes(input.scopes, input.ownerTenantId === undefined)
     const now = this.#deps.now()

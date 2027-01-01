@@ -105,6 +105,79 @@ function context(root: string): { ctx: CommandContext; rows: string[][] } {
   return { ctx: ctx as unknown as CommandContext, rows }
 }
 
+/** A bare project folder (no package commands in node_modules), outside any git repository. */
+function bareProject(): string {
+  const root = tempDir('oauth-cli-usage-')
+  writeFileSync(join(root, 'strutvane.config.ts'), 'export default {}\n')
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'shop', private: true }))
+  return root
+}
+
+describe('node strut oauth:* refusals (#23)', () => {
+  it('prints a refused flag as a usage error (exit 2) with the fix, never "report the bug"', async () => {
+    const fx = await oauthApp({ tenancy: true })
+    const root = bareProject()
+    const builtins = [...BUILTIN_COMMANDS, ...oauthCliCommands({ load: async () => fx.app })]
+    const run = async (argv: readonly string[]) => {
+      let err = ''
+      const code = await runCli({
+        argv,
+        cwd: root,
+        builtins,
+        streams: { stdout: () => undefined, stderr: (text) => (err += text) },
+      })
+      return { code, err }
+    }
+    const secret = ['--secret-file', 'secret.txt']
+    for (const [argv, fix] of [
+      // The README's shape with a tenant: tenant clients take no roles in this release.
+      [
+        [
+          'oauth:client:create',
+          'lab',
+          '--tenant',
+          'team-a',
+          '--role',
+          'lab',
+          '--scope',
+          'invoices:read',
+          ...secret,
+        ],
+        /A tenant client can't have roles in this release: drop --role/,
+      ],
+      [
+        ['oauth:client:create', 'lab', '--secret-days', 'soon', ...secret],
+        /--secret-days must be a whole number/,
+      ],
+      [['oauth:client:create', 'lab', '--scope', 'nope', ...secret], /scope/],
+      [['oauth:client:revoke', 'no-such-client', '--force', '--i-understand'], /.+/],
+    ] as const) {
+      const { code, err } = await run(argv)
+      expect({ argv, code }).toEqual({ argv, code: 2 })
+      expect(err).toMatch(fix)
+      expect(err).not.toMatch(/Unexpected error|report the bug/)
+    }
+    // Nothing was created, and no secret file was left behind.
+    expect(await fx.inApp(() => fx.server().clients.list())).toEqual([])
+  })
+
+  it('prints a missing provider as a configuration error (exit 3) with the fix', async () => {
+    const basePath = tempDir('oauth-cli-bare-')
+    mkdirSync(join(basePath, 'storage', 'logs'), { recursive: true })
+    const app = Application.configure({ basePath, env: { APP_ENV: 'testing', APP_KEY } }).create()
+    let err = ''
+    const code = await runCli({
+      argv: ['oauth:purge'],
+      cwd: bareProject(),
+      builtins: [...BUILTIN_COMMANDS, ...oauthCliCommands({ load: async () => app })],
+      streams: { stdout: () => undefined, stderr: (text) => (err += text) },
+    })
+    expect(code).toBe(3)
+    expect(err).toMatch(/add OAuthServerServiceProvider to bootstrap\/providers.ts/)
+    expect(err).not.toMatch(/report the bug/)
+  })
+})
+
 describe('node strut oauth:*', () => {
   it('ships the CLI module where package.json says, with every provider command', () => {
     expect(declaredCommands()).toBe('./dist/cli.mjs')

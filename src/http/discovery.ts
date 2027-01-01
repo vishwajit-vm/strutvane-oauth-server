@@ -25,8 +25,16 @@ export const PATHS = {
 } as const
 
 /**
- * The paths to add to `config/session.ts` `csrf.except`: they authenticate clients, never cookies,
- * but the framework's CSRF check runs before the hook that answers them.
+ * The protocol endpoints that authenticate clients, never cookies.
+ *
+ * **No CSRF exception is needed for them**: the framework checks CSRF only on unsafe requests
+ * that carry the session cookie, and an OAuth client sends none. An app whose clients do send the
+ * cookie (a browser-based tool on the same site) can exempt them in `bootstrap/app.ts` with
+ * `m.validateCsrfTokens({ except: CSRF_EXEMPT_PATHS.map((path) => path.slice(1)) })` (patterns are
+ * written without the leading slash).
+ *
+ * @example
+ * CSRF_EXEMPT_PATHS // ['/oauth/token', '/oauth/revoke', '/oauth/introspect']
  */
 export const CSRF_EXEMPT_PATHS: readonly string[] = Object.freeze([
   PATHS.token,

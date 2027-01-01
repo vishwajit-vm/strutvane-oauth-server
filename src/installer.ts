@@ -15,7 +15,6 @@
  * @module
  */
 import type { DevkitInstallContext, DevkitInstaller } from '@strutvane/framework/devkit'
-import { CSRF_EXEMPT_PATHS } from './http/discovery.ts'
 import { CONFIG_PATH, CONFIG_SOURCE, MIGRATION_PATH, migrationSource } from './install/stubs.ts'
 
 const ENV_KEYS = [
@@ -69,9 +68,9 @@ export const installer: DevkitInstaller = {
     ctx.log.info(
       'Next: run `node strut migrate`, then `node strut oauth:keys:rotate` to make the first signing key.',
     )
-    ctx.log.info(
-      `Add the OAuth endpoints to csrf.except in config/session.ts: ${CSRF_EXEMPT_PATHS.map((path) => `'${path}'`).join(', ')}. They authenticate clients, never cookies.`,
-    )
+    // No CSRF step: the framework checks CSRF only on requests that carry the session cookie,
+    // and OAuth clients send none (#23: the old hint named a csrf.except setting that
+    // config/session.ts doesn't have, for a step that isn't needed).
     ctx.log.info(
       'Declare your API scopes in config/oauth-server.ts, then create a client with `node strut oauth:client:create`.',
     )
