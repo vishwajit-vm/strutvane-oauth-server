@@ -13,7 +13,7 @@
 | Package | `@strutvane/oauth-server` |
 | Needs | `@strutvane/framework` `^0.5.0 || ^0.6.0` (peer) |
 | Part of | [Strutvane](https://github.com/vishwajit-vm/strutvane), a TypeScript framework for B2B apps in the spirit of Laravel |
-| License | MIT |
+| License | MIT © Vishwajit Mall |
 
 ## When to use it (and when not)
 
@@ -103,3 +103,9 @@ if (token === null || !token.scopes.includes('invoices:read')) return ctx.json({
 - No secret is stored in the clear. Client secrets are keyed HMAC digests under `APP_KEY`, and private signing keys are sealed under `APP_KEY`. Every key row is integrity-checked before use.
 - The issuer is your `APP_URL` origin, never the request's `Host`. It must use https outside local development.
 - Rate limits apply to the token endpoint per client, to failed client authentications per address, and to revocation and introspection.
+
+## Author
+
+Strutvane is created and maintained by **Vishwajit Mall** — [@vishwajitvm](https://github.com/vishwajitvm) · vishwajitmall50@gmail.com
+
+Trademarks: see [TRADEMARKS.md](TRADEMARKS.md).
