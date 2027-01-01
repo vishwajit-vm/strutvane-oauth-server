@@ -54,7 +54,7 @@ node strut migrate
 node strut oauth:keys:rotate        # makes the first signing key
 ```
 
-The installer prints one line to add yourself: the three protocol paths go into `csrf.except` in `config/session.ts`. These endpoints authenticate clients and never read cookies.
+No CSRF exception is needed: the framework checks CSRF only on requests that carry the session cookie, and OAuth clients send none (the token, revocation and introspection endpoints authenticate the client instead).
 
 Then declare your API's scopes in `config/oauth-server.ts`:
 
@@ -68,7 +68,11 @@ and create a client:
 
 ```bash
 node strut oauth:client:create "Billing sync" --scope invoices:read --role billing
+# a client owned by one team (tenancy on): no --role in this release, its scopes decide
+node strut oauth:client:create "Lab gateway" --tenant <team-uuid> --scope lab-orders:read
 ```
+
+`--role` is for platform clients only in this release: a tenant client (`--tenant`) can't have roles until tenant-role checks have a framework contract, so the command refuses it (exit code 2). A refused flag or value always prints the fix and exits with 2; a configuration problem (the provider not registered, no signing key) exits with 3.
 
 The secret is shown **once**, and only to an interactive terminal. In CI or a script, use `--secret-file <path>`. The file is created new with mode 0600, and a path git would commit is refused.
 

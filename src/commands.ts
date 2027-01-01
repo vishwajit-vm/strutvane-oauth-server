@@ -12,14 +12,20 @@
  * Destructive commands use the framework's production guard (`--force --i-understand` outside
  * local environments): `oauth:client:revoke`, and `oauth:keys:rotate --emergency`.
  *
+ * **Refusals are not crashes.** Every command runs through {@link asCliFailure}: an `OAuthError`
+ * caused by what the operator typed (a bad flag, a tenant client with `--role`) leaves as the
+ * framework's `CliError` with exit code 2, and a configuration problem with exit code 3, with the
+ * fix in the message. Thrown as they were, the CLI showed them as "Unexpected error … report the
+ * bug" (strutvane-oauth-server#23).
+ *
  * @module
  */
 import { constants } from 'node:fs'
 import { type FileHandle, lstat, open, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import type { AnyCommand, CommandContext } from '@strutvane/framework/console'
-import { defineCommand } from '@strutvane/framework/console'
-import { OAuthError } from './errors.ts'
+import type { AnyCommand, CommandContext, ExitCode } from '@strutvane/framework/console'
+import { CliError, defineCommand, EXIT } from '@strutvane/framework/console'
+import { OAuthError, type OAuthReason, REASONS } from './errors.ts'
 import type { OAuthServer } from './tokens.ts'
 
 type Runner = <T>(work: () => Promise<T>) => Promise<T>
@@ -37,6 +43,11 @@ const ISO = (ms: number | undefined): string =>
  * for (const command of oauthCommands(() => app.make(OAuthServerToken), (work) => app.run(work))) app.addCommand(command)
  */
 export function oauthCommands(service: () => OAuthServer, run: Runner): readonly AnyCommand[] {
+  return definitions(service, run).map(withCliFailures)
+}
+
+/** The command definitions, before {@link withCliFailures}. */
+function definitions(service: () => OAuthServer, run: Runner): readonly AnyCommand[] {
   return [
     defineCommand({
       name: 'oauth:client:create',
@@ -459,4 +470,56 @@ function wholeNumber(value: string | undefined, name: string): number | undefine
       message: `--${name} must be a whole number.`,
     })
   return Number(value)
+}
+
+/** Configuration problems: the fix is in the app's files or keys, not in the command line. */
+const CONFIG_REASONS: ReadonlySet<OAuthReason> = new Set<OAuthReason>([
+  'oauth_invalid_config',
+  'oauth_invalid_scope_map',
+  'oauth_signing_key_missing',
+  'oauth_signing_key_invalid',
+])
+
+/**
+ * The exit code for a refusal, or `undefined` for a real failure (a server error, the database
+ * unavailable), which keeps its "unexpected" treatment.
+ */
+function exitCodeFor(reason: OAuthReason): ExitCode | undefined {
+  if (CONFIG_REASONS.has(reason)) return EXIT.VALIDATION
+  return REASONS[reason].status < 500 ? EXIT.USAGE : undefined
+}
+
+/**
+ * `error` as the framework's `CliError` when it is an expected refusal: the message (the
+ * developer-facing one, which names the flag and the fix) is printed as it is, with exit code 2
+ * (usage) or 3 (configuration). Anything else is returned unchanged.
+ *
+ * @example
+ * asCliFailure(new OAuthError('oauth_invalid_parameter', { message: '--x must be a whole number.' })) // CliError, exit 2
+ */
+export function asCliFailure(error: unknown): unknown {
+  if (!(error instanceof OAuthError)) return error
+  const exitCode = exitCodeFor(error.reason)
+  if (exitCode === undefined) return error
+  return new CliError(error.reason, {
+    exitCode,
+    // The CLI prints `detail` for a code its catalog doesn't know (ours aren't in it): the
+    // developer-facing message, which names the flag or file and the fix.
+    params: { ...error.params, detail: error.message },
+    cause: error,
+  })
+}
+
+/** `command` with its refusals turned into CLI failures (see {@link asCliFailure}). */
+function withCliFailures(command: AnyCommand): AnyCommand {
+  return {
+    ...command,
+    async run(ctx) {
+      try {
+        return await command.run(ctx)
+      } catch (error) {
+        throw asCliFailure(error)
+      }
+    },
+  }
 }

@@ -52,6 +52,9 @@ describe('installer', () => {
     const root = skeleton()
     const result = await runInstaller(installer, { projectRoot: root })
     expect(result.committed).toBe(true)
+    // No CSRF step (#23): the framework checks CSRF only on requests with the session cookie,
+    // and the old hint named a csrf.except setting config/session.ts doesn't have.
+    expect(JSON.stringify(result.messages)).not.toMatch(/csrf/i)
     expect(read(root, CONFIG_PATH)).toBe(CONFIG_SOURCE)
     for (const table of TABLES) expect(read(root, MIGRATION_PATH)).toContain(`'${table}'`)
     expect(read(root, '.env')).toMatch(/^OAUTH_SERVER_ENABLED=true$/m)
